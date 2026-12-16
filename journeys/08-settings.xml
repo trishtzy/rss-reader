@@ -1,0 +1,63 @@
+<journey name="Settings">
+  <description>The app is open on Today with the fixture feeds already imported (feeds.opml from the fixture server) and the fixture server in the "normal" scenario. The text size is Default, and feeds.opml is in the device's Downloads folder.</description>
+  <actions>
+    <action>Tap the article titled "Why plain text keeps outliving every app"</action>
+    <action>Verify that the reader shows body text starting with "Every few years"</action>
+    <action>Tap the "Back" button in the top bar</action>
+    <action>Tap the Settings tab</action>
+    <action>Verify that the screen is titled "Settings" and has the groups "READING", "FEEDS" and "ABOUT"</action>
+    <action>Verify that under "Text size" the choices "Small", "Default" and "Large" are listed</action>
+    <action>Verify that "Default" is the selected choice</action>
+    <action>Tap "Large"</action>
+    <action>Verify that "Large" is the selected choice and "Default" no longer is</action>
+    <action>Verify that the sample sentence "Articles are set in this size, so pick the one that reads easily." is larger than before</action>
+    <action>Tap "Small"</action>
+    <action>Verify that the sample sentence is smaller than it was at first</action>
+    <action>Tap "Large"</action>
+    <action>Tap the Today tab</action>
+    <action>Tap the article titled "Why plain text keeps outliving every app"</action>
+    <action>Verify that the body text is larger than it was the first time</action>
+    <action>Tap the "Text size" button, shown as "Aa", in the top bar</action>
+    <action>Verify that "Large" is the highlighted choice in the menu</action>
+    <action>Tap "Large"</action>
+    <action>Tap the "Back" button in the top bar</action>
+    <action>Close the app and remove it from recent apps</action>
+    <action>Open the app again</action>
+    <action>Tap the Settings tab</action>
+    <action>Verify that "Large" is still the selected choice</action>
+    <action>Tap the Today tab</action>
+    <action>Tap the article titled "Why plain text keeps outliving every app"</action>
+    <action>Tap the "Text size" button, shown as "Aa", in the top bar</action>
+    <action>Verify that "Large" is still the highlighted choice in the menu</action>
+    <action>Tap "Default"</action>
+    <action>Tap the "Back" button in the top bar</action>
+    <action>Tap the Settings tab</action>
+    <action>Verify that "Default" is the selected choice again</action>
+    <action>Tap "Import from OPML"</action>
+    <action>In the system file picker, open "Downloads" from "Show roots" if it is not already showing</action>
+    <action>Tap "feeds.opml"</action>
+    <action>Verify that Settings shows the message "All 7 feeds are already in your sources"</action>
+    <action>Tap "Export to OPML"</action>
+    <action>Verify that the system file picker offers to save a file named "feeds.opml"</action>
+    <action>Tap "SAVE"</action>
+    <action>Verify that Settings shows the message "Feeds exported"</action>
+    <action>Verify that the "Version" row shows "0.1.0"</action>
+    <action>Tap "Open source licences"</action>
+    <action>Verify that a page titled "Open source licences" is shown</action>
+    <action>Verify that "Inter" and "Newsreader" are listed under "SIL OPEN FONT LICENSE 1.1"</action>
+    <action>Verify that "jsoup" is listed under "MIT LICENSE"</action>
+    <action>Scroll down until "OkHttp" is visible</action>
+    <action>Verify that "AndroidX", "Coil", "Kotlin coroutines" and "OkHttp" are listed under "APACHE LICENSE 2.0"</action>
+    <action>Scroll back up to the top of the list</action>
+    <action>Tap "Inter"</action>
+    <action>Verify that text starting with "Copyright 2020 The Inter Project Authors" appears under "Inter"</action>
+    <action>Verify that the text includes "SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007"</action>
+    <action>Tap "Inter" again</action>
+    <action>Verify that the licence text is hidden</action>
+    <action>Tap the "Back" button in the top bar</action>
+    <action>Verify that Settings is shown, with the Settings tab selected</action>
+    <action>Tap "Open source licences"</action>
+    <action>Press the system back button</action>
+    <action>Verify that Settings is shown, with the Settings tab selected</action>
+  </actions>
+</journey>

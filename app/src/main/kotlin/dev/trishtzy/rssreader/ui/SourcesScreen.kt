@@ -1,7 +1,5 @@
 package dev.trishtzy.rssreader.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -61,10 +59,7 @@ fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
         library.folders.map { folder -> folder to library.feeds.filter { it.folder == folder } }.filter { it.second.isNotEmpty() }
     }
     val unread = remember(library.articles) { library.articles.filter { !it.read }.groupingBy { it.feedId }.eachCount() }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importOpml(it) } }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
-        uri?.let { vm.exportOpml(it) }
-    }
+    val pickers = rememberOpmlPickers(vm)
 
     ScreenHeader("Sources", sourcesSummary(library.feeds.size, groups.size), bottom = 12) {
         IconAction(Icons.Add, "Add a feed", Modifier.background(Palette.Ink, CircleShape), Palette.White, onClick = vm::showAddFeed)
@@ -72,12 +67,11 @@ fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
             var open by remember { mutableStateOf(false) }
             IconAction(Icons.More, "More options") { open = true }
             // Refreshing or exporting nothing would do nothing, so those wait for the first feed.
-            // Any file may be picked: an .opml file rarely reports a type of its own.
             Menu(
                 open, { open = false },
                 ("Refresh all" to vm::refresh).takeIf { library.feeds.isNotEmpty() },
-                "Import from OPML" to { importer.launch(arrayOf("*/*")) },
-                ("Export to OPML" to { exporter.launch("feeds.opml") }).takeIf { library.feeds.isNotEmpty() },
+                "Import from OPML" to pickers.import,
+                ("Export to OPML" to pickers.export).takeIf { library.feeds.isNotEmpty() },
             )
         }
     }

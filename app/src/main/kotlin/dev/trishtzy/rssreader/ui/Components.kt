@@ -1,5 +1,7 @@
 package dev.trishtzy.rssreader.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.trishtzy.rssreader.AppViewModel
 import dev.trishtzy.rssreader.data.Feed
 
 @Composable
@@ -146,6 +149,19 @@ fun EmptyState(title: String, text: String, modifier: Modifier = Modifier, actio
     Text(text, style = sans(14, color = Palette.Muted, line = 1.45).copy(textAlign = TextAlign.Center))
     Spacer(Modifier.height(6.dp))
     action()
+}
+
+/** The system file pickers for OPML, shared by every screen that offers them. Each ends in the view model. */
+class OpmlPickers(val import: () -> Unit, val export: () -> Unit)
+
+@Composable
+fun rememberOpmlPickers(vm: AppViewModel): OpmlPickers {
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importOpml(it) } }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+        uri?.let { vm.exportOpml(it) }
+    }
+    // Any file may be picked: an .opml file rarely reports a type of its own.
+    return remember(importer, exporter) { OpmlPickers({ importer.launch(arrayOf("*/*")) }, { exporter.launch("feeds.opml") }) }
 }
 
 /**

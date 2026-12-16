@@ -29,6 +29,8 @@ android {
     compose = true
     buildConfig = true
   }
+  // The licence texts shown in Settings are read from the one copy in the repo.
+  sourceSets["main"].assets.srcDir(rootProject.file("licenses"))
   packaging {
     resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
   }

@@ -1,7 +1,5 @@
 package dev.trishtzy.rssreader.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,7 +75,7 @@ fun AddFeedScreen(vm: AppViewModel) {
     // The colour the feed will get once subscribed.
     val tint = (library.feeds.maxOfOrNull { it.id } ?: 0).toInt()
     var naming by rememberSaveable { mutableStateOf(false) }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importOpml(it) } }
+    val pickers = rememberOpmlPickers(vm)
 
     // The bottom bar is hidden here, so this screen keeps clear of the system bar and the keyboard itself.
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
@@ -150,7 +148,7 @@ fun AddFeedScreen(vm: AppViewModel) {
                 Row(
                     Modifier.align(Alignment.CenterHorizontally).heightIn(min = 44.dp).clip(CircleShape)
                         // Any file may be picked: an .opml file rarely reports a type of its own.
-                        .clickable(role = Role.Button) { importer.launch(arrayOf("*/*")) }.padding(horizontal = 12.dp),
+                        .clickable(role = Role.Button, onClick = pickers.import).padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Import, null, Modifier.size(18.dp), Palette.Strong)

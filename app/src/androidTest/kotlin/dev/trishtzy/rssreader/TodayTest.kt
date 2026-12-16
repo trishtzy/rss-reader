@@ -1,0 +1,192 @@
+package dev.trishtzy.rssreader
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.trishtzy.rssreader.data.FeedCandidate
+import dev.trishtzy.rssreader.data.ParsedFeed
+import dev.trishtzy.rssreader.data.ParsedItem
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TodayTest : ReaderTest() {
+    /** The view model the running activity uses. */
+    private val vm: AppViewModel
+        get() {
+            lateinit var vm: AppViewModel
+            scenario!!.onActivity { vm = ViewModelProvider(it)[AppViewModel::class.java] }
+            return vm
+        }
+    private val articles get() = repository.library.value.articles
+    private val unread get() = articles.count { !it.read }
+
+    private fun heading(text: String) = compose.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    private fun scrollTo(text: String) = compose.onNodeWithTag("articles").performScrollToNode(hasText(text, substring = true))
+
+    private fun launchWithFixtures() {
+        importFixtures()
+        launch()
+        waitForText("9 unread")
+    }
+
+    @Test fun showsUnreadCountChipsRowsAndFooter() {
+        launchWithFixtures()
+        heading("Today").assertIsDisplayed()
+        compose.onNodeWithTag("chip_All").assertTextEquals("All", "9").assertIsSelected()
+        compose.onNodeWithTag("chip_Tech").assertTextEquals("Tech", "4").assertIsNotSelected()
+        compose.onNodeWithTag("chip_Design").assertTextEquals("Design", "3")
+        compose.onNodeWithTag("chip_Culture").assertTextEquals("Culture", "2")
+        compose.onNodeWithText("Why plain text keeps outliving every app").assertIsDisplayed()
+        // Signal Weekly has no excerpt, so its row is just the source line and the title.
+        scrollTo("Slow software, fast trains")
+        compose.onNodeWithText("Slow software, fast trains").assertTextEquals("Signal Weekly", "5h", "Slow software, fast trains")
+        scrollTo("You're all caught up")
+        compose.onNodeWithText("You're all caught up").assertIsDisplayed()
+    }
+
+    @Test fun chipsFilterTheListAndOnlyListFoldersWithFeeds() {
+        runBlocking { repository.addFolder("Empty") }
+        launchWithFixtures()
+        compose.onNodeWithTag("chip_Empty").assertDoesNotExist()
+        compose.onNodeWithTag("chip_Design").performClick()
+        waitForText("3 unread")
+        compose.onNodeWithTag("chip_Design").assertIsSelected()
+        compose.onNodeWithTag("chip_All").assertIsNotSelected()
+        compose.onNodeWithText("Designing for the second read").assertIsDisplayed()
+        compose.onNodeWithText("Why plain text keeps outliving every app").assertDoesNotExist()
+        compose.onNodeWithTag("chip_All").performClick()
+        waitForText("9 unread")
+        compose.onNodeWithText("Why plain text keeps outliving every app").assertIsDisplayed()
+    }
+
+    @Test fun markAllAsReadCoversOnlyTheFilterAndCanBeUndone() {
+        launchWithFixtures()
+        compose.onNodeWithTag("chip_Tech").performClick()
+        waitForText("4 unread")
+        compose.onNodeWithContentDescription("Mark all as read").performClick()
+        waitForText("No unread articles")
+        compose.onNodeWithText("4 articles marked as read").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Mark all as read").assertIsNotEnabled()
+        compose.onNodeWithTag("chip_All").assertTextEquals("All", "5")
+        assertEquals(5, unread)
+
+        compose.onNodeWithText("Undo").performClick()
+        waitForText("4 unread")
+        assertEquals(9, unread)
+    }
+
+    @Test fun tappingARowOpensItWithTheListedArticlesAsTheQueue() {
+        launchWithFixtures()
+        compose.onNodeWithTag("chip_Design").performClick()
+        waitForText("3 unread")
+        compose.onNodeWithText("Grids are a promise, not a cage").performClick()
+        compose.waitUntil(5000) { vm.ui.value.overlay != null }
+
+        val design = listOf("Designing for the second read", "Grids are a promise, not a cage", "When italics whisper")
+            .map { title -> articles.first { it.title == title }.id }
+        assertEquals(Overlay.Reader(design[1]), vm.ui.value.overlay)
+        assertEquals(design, vm.ui.value.queue)
+        compose.waitUntil(5000) { articles.first { it.id == design[1] }.read }
+    }
+
+    @Test fun scrollPositionSurvivesOpeningAnArticle() {
+        launchWithFixtures()
+        // The very end is where a list laid out at the wrong height, even for one frame, visibly loses its place.
+        scrollTo("You're all caught up")
+        compose.onNodeWithText("You're all caught up").assertIsDisplayed()
+        compose.onNodeWithText("When italics whisper").performClick()
+        compose.waitUntil(5000) { vm.ui.value.overlay != null }
+        Espresso.pressBack()
+        waitForText("8 unread")
+        compose.onNodeWithText("You're all caught up").assertIsDisplayed()
+        compose.onNodeWithText("When italics whisper").assertIsDisplayed()
+        compose.onNodeWithText("Why plain text keeps outliving every app").assertDoesNotExist()
+    }
+
+    @Test fun narrowedToOneFeedShowsItsNameUntilAllOrBack() {
+        launchWithFixtures()
+        val margin = repository.library.value.feeds.first { it.title == "The Margin" }
+        vm.showFeed(margin.id)
+        waitForText("2 unread")
+        heading("The Margin").assertIsDisplayed()
+        for (chip in listOf("All", "Tech", "Design", "Culture")) compose.onNodeWithTag("chip_$chip").assertIsNotSelected()
+        compose.onNodeWithText("Why plain text keeps outliving every app").assertDoesNotExist()
+
+        Espresso.pressBack()
+        waitForText("9 unread")
+        heading("Today").assertIsDisplayed()
+        compose.onNodeWithTag("chip_All").assertIsSelected()
+
+        vm.showFeed(margin.id)
+        waitForText("2 unread")
+        compose.onNodeWithTag("chip_All").performClick()
+        waitForText("9 unread")
+        heading("Today").assertIsDisplayed()
+    }
+
+    @Test fun pullToRefreshFetchesNewArticles() {
+        launchWithFixtures()
+        compose.waitForIdle()
+        compose.waitUntil(10_000) { !vm.ui.value.refreshing }
+        fixture("updated")
+        compose.onNodeWithTag("articles").performTouchInput { swipeDown() }
+        waitForText("A new post just arrived")
+        waitForText("10 unread")
+    }
+
+    @Test fun withoutFeedsOffersToAddOne() {
+        launch()
+        waitForText("No feeds yet")
+        compose.onNodeWithText("No unread articles").assertIsDisplayed()
+        compose.onNodeWithTag("chip_All").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Mark all as read").assertIsNotEnabled()
+        compose.onNodeWithText("Add a feed").performClick()
+        compose.waitUntil(5000) { vm.ui.value.overlay == Overlay.AddFeed }
+    }
+
+    @Test fun aFilterWithNoArticlesSaysSo() {
+        launchWithFixtures()
+        vm.showFeed(repository.library.value.feeds.first { it.title == "Query Plan" }.id)
+        waitForText("Nothing here yet")
+        heading("Query Plan").assertIsDisplayed()
+        compose.onNodeWithText("No unread articles").assertIsDisplayed()
+        compose.onNodeWithText("You're all caught up").assertDoesNotExist()
+    }
+
+    @Test fun aLongSourceNameLeavesRoomForTheTimeAndUnreadDot() {
+        val name = "The Extraordinarily Long-Winded Quarterly Review of Small and Quiet Software"
+        val item = ParsedItem("one", "A short title", "https://example.com/one", "", "", "", System.currentTimeMillis() - 125 * 60_000)
+        runBlocking { repository.subscribe(FeedCandidate("$BASE/feeds/query-plan.xml", ParsedFeed(name, "", listOf(item))), "Tech") }
+        launch()
+        waitForText("1 unread")
+
+        val source = compose.onNode(hasText(name), useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val time = compose.onNode(hasText("2h"), useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val dot = compose.onNode(hasContentDescription("Unread"), useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val row = compose.onNodeWithText("A short title").getUnclippedBoundsInRoot()
+        assertTrue(source.right < time.left)
+        assertTrue(time.right < dot.left)
+        assertTrue(dot.right <= row.right)
+    }
+}

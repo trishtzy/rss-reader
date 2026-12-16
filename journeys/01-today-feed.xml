@@ -1,0 +1,43 @@
+<journey name="Today feed">
+  <description>The seven fixture feeds from /feeds.opml are subscribed and refreshed, giving nine articles. Nothing is read or saved. The app is open on the Today tab. Fixture scenario: normal.</description>
+  <actions>
+    <action>Verify that the screen title is "Today"</action>
+    <action>Verify that the line under the title says "9 unread"</action>
+    <action>Verify that the chips read "All 9", "Tech 4", "Design 3" and "Culture 2", in that order</action>
+    <action>Verify that "All" is the filled chip</action>
+    <action>Verify that the first article is "Why plain text keeps outliving every app" from "Low Tech Notes"</action>
+    <action>Verify that this first row has a bold title, an orange unread dot at its right edge and a two-line excerpt</action>
+    <action>Tap the "Design" chip</action>
+    <action>Verify that the line under the title says "3 unread"</action>
+    <action>Verify that "Design" is the filled chip</action>
+    <action>Verify that the list shows exactly "Designing for the second read", "Grids are a promise, not a cage" and "When italics whisper"</action>
+    <action>Verify that "You're all caught up" is shown under the last article</action>
+    <action>Tap the "Tech" chip</action>
+    <action>Verify that the line under the title says "4 unread"</action>
+    <action>Tap the "Mark all as read" button at the top right</action>
+    <action>Tap "Undo" in the snackbar that says "4 articles marked as read"</action>
+    <action>Verify that the line under the title says "4 unread"</action>
+    <action>Verify that the chips read "All 9" and "Tech 4"</action>
+    <action>Tap the "All" chip</action>
+    <action>Verify that the line under the title says "9 unread"</action>
+    <action>Scroll down to the article "Slow software, fast trains" from "Signal Weekly"</action>
+    <action>Verify that this row has no excerpt and no empty gap under its title</action>
+    <action>Scroll down to the end of the list</action>
+    <action>Verify that "When italics whisper" is the last article</action>
+    <action>Tap the article "When italics whisper"</action>
+    <action>Verify that the article opens</action>
+    <action>Press the system Back button</action>
+    <action>Verify that Today is still scrolled to the end, with "When italics whisper" and "You're all caught up" visible</action>
+    <action>Verify that the title "When italics whisper" is now grey and regular weight, with no unread dot</action>
+    <action>Verify that the "Design" chip now reads "Design 2"</action>
+    <action>Scroll back up to the top of the list</action>
+    <action>Verify that the line under the title says "8 unread"</action>
+    <action>Swipe down on the article list to pull to refresh</action>
+    <action>Verify that the list still starts with "Why plain text keeps outliving every app" and the line under the title still says "8 unread"</action>
+    <action>Tap the "Tech" chip</action>
+    <action>Tap the "Mark all as read" button at the top right</action>
+    <action>Verify that the line under the title says "No unread articles"</action>
+    <action>Verify that every title in the list is grey and regular weight, with no unread dots</action>
+    <action>Verify that the chips read "All 4", "Tech", "Design 2" and "Culture 2"</action>
+  </actions>
+</journey>

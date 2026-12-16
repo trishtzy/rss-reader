@@ -1,0 +1,31 @@
+<journey name="Saved articles">
+  <description>The seven fixture feeds from /feeds.opml are subscribed and refreshed, giving nine articles. Nothing is read or saved. The app is open on the Today tab. Fixture scenario: normal.</description>
+  <actions>
+    <action>Tap the "Saved" tab</action>
+    <action>Verify that the screen title is "Saved"</action>
+    <action>Verify that the line under the title says "No saved articles"</action>
+    <action>Verify that the screen says "Nothing saved yet"</action>
+    <action>Verify that the screen says "Open an article and tap Save for later to keep it here."</action>
+    <action>Tap the "Today" tab</action>
+    <action>Tap the article "Designing for the second read"</action>
+    <action>Tap the "Save for later" button</action>
+    <action>Verify that the button is now "Remove from saved"</action>
+    <action>Press the system Back button</action>
+    <action>Tap the "Saved" tab</action>
+    <action>Verify that the line under the title says "1 article"</action>
+    <action>Verify that the list shows only "Designing for the second read" from "The Margin"</action>
+    <action>Verify that its title is grey and regular weight, with no unread dot</action>
+    <action>Tap the "Today" tab</action>
+    <action>Tap the article "A small job queue that never drops a message"</action>
+    <action>Tap the "Save for later" button</action>
+    <action>Press the system Back button</action>
+    <action>Tap the "Saved" tab</action>
+    <action>Verify that the line under the title says "2 articles"</action>
+    <action>Verify that "Designing for the second read" is listed above "A small job queue that never drops a message"</action>
+    <action>Tap the article "Designing for the second read"</action>
+    <action>Tap the "Remove from saved" button</action>
+    <action>Press the system Back button</action>
+    <action>Verify that the line under the title says "1 article"</action>
+    <action>Verify that only "A small job queue that never drops a message" is listed</action>
+  </actions>
+</journey>

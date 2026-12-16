@@ -1,0 +1,121 @@
+package dev.trishtzy.rssreader.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.trishtzy.rssreader.AppViewModel
+import dev.trishtzy.rssreader.data.Article
+import dev.trishtzy.rssreader.data.Feed
+import dev.trishtzy.rssreader.data.Library
+import dev.trishtzy.rssreader.data.relativeTime
+
+/** What Today lists: one feed, one folder, or everything when both are null. */
+fun Library.showing(folder: String?, feedId: Long?): List<Article> {
+    if (feedId != null) return articles.filter { it.feedId == feedId }
+    if (folder == null) return articles
+    val inFolder = feeds.filter { it.folder == folder }.map { it.id }.toSet()
+    return articles.filter { it.feedId in inFolder }
+}
+
+/** The folders that contain feeds, in their stored order, each with its unread count. */
+fun Library.folderChips(): List<Pair<String, Int>> = folders.filter { folder -> feeds.any { it.folder == folder } }
+    .map { folder -> folder to showing(folder, null).count { !it.read } }
+
+/** "No saved articles", "1 article marked as read", "3 unread". */
+fun countLabel(count: Int, none: String, one: String, many: String = one) = when (count) {
+    0 -> none
+    1 -> "1 $one"
+    else -> "$count $many"
+}
+
+/**
+ * The article rows shared by Today and Saved, with pull to refresh.
+ * [empty] is shown instead of the rows, [footer] after them.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ArticleList(
+    vm: AppViewModel, articles: List<Article>, footer: String? = null, state: LazyListState = rememberLazyListState(),
+    empty: @Composable () -> Unit,
+) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val library by vm.library.collectAsStateWithLifecycle()
+    val feeds = remember(library.feeds) { library.feeds.associateBy { it.id } }
+    val now = remember(articles) { System.currentTimeMillis() }
+    val list = @Composable {
+        LazyColumn(Modifier.fillMaxSize().testTag("articles"), state) {
+            if (articles.isEmpty()) item { empty() }
+            // No keys: a keyed list holds its place, which would hide refreshed articles above the first row.
+            items(articles) { article ->
+                ArticleRow(article, feeds[article.feedId], now) { vm.openArticle(article.id, articles.map { it.id }) }
+                Hairline()
+            }
+            if (footer != null && articles.isNotEmpty()) item {
+                Text(
+                    footer, Modifier.fillMaxWidth().padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp),
+                    style = sans(13, color = Palette.Faint).copy(textAlign = TextAlign.Center),
+                )
+            }
+        }
+    }
+    // Refreshing does nothing without feeds, which would leave the indicator hanging.
+    if (library.feeds.isEmpty()) list() else PullToRefreshBox(ui.refreshing, vm::refresh, Modifier.fillMaxSize()) { list() }
+}
+
+@Composable
+private fun ArticleRow(article: Article, feed: Feed?, now: Long, onClick: () -> Unit) = Column(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 18.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    val meta = sans(13, color = Palette.Muted, line = 1.3)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FeedIcon(feed?.title.orEmpty(), feed?.tint ?: 0)
+        // The source gives way first, so a long name never pushes out the time or the dot.
+        Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(
+                feed?.title.orEmpty(), Modifier.weight(1f, fill = false), style = sans(13, 500, Palette.Strong, 1.3),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text("·", Modifier.clearAndSetSemantics {}, style = meta)
+            Text(relativeTime(article.publishedAt, now), style = meta, maxLines = 1)
+        }
+        if (!article.read) Box(
+            Modifier.size(8.dp).background(Palette.Accent, CircleShape).semantics { contentDescription = "Unread" },
+        )
+    }
+    Text(
+        article.title,
+        style = serif(20, if (article.read) 400 else 600, if (article.read) Palette.Muted else Palette.Ink, 1.28),
+    )
+    if (article.excerpt.isNotBlank()) Text(
+        article.excerpt, style = sans(14, color = Palette.Muted, line = 1.45), maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+}

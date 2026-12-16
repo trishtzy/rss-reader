@@ -25,7 +25,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -44,15 +43,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -217,31 +213,6 @@ internal fun RadioRing(selected: Boolean) = Box(
     Modifier.size(22.dp).border(2.dp, if (selected) Palette.Ink else Palette.Ring, CircleShape), Alignment.Center,
 ) {
     if (selected) Box(Modifier.size(10.dp).background(Palette.Ink, CircleShape))
-}
-
-/** The design's one-line text field. [label] is what screen readers call it. */
-@Composable
-private fun Field(
-    value: String, onChange: (String) -> Unit, label: String, placeholder: String, options: KeyboardOptions,
-    modifier: Modifier = Modifier, actions: KeyboardActions = KeyboardActions.Default,
-) {
-    var focused by remember { mutableStateOf(false) }
-    BasicTextField(
-        value, onChange,
-        modifier.fillMaxWidth().height(52.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
-        textStyle = sans(16), singleLine = true, keyboardOptions = options, keyboardActions = actions,
-        cursorBrush = SolidColor(Palette.Accent),
-    ) { text ->
-        Box(
-            Modifier.fillMaxSize()
-                .border(if (focused) 2.dp else 1.dp, if (focused) Palette.Accent else Palette.FieldLine, RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp),
-            Alignment.CenterStart,
-        ) {
-            if (value.isEmpty()) Text(placeholder, style = sans(16, color = Palette.Faint))
-            text()
-        }
-    }
 }
 
 private fun Modifier.dashedOutline() = drawBehind {

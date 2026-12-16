@@ -1,0 +1,56 @@
+<journey name="Search">
+  <description>The seven fixture feeds from /feeds.opml are subscribed and refreshed, giving nine articles. Nothing is read or saved. The app is open on the Today tab. Fixture scenario: normal.</description>
+  <actions>
+    <action>Verify that the Today header has a "Search" button to the left of the "Mark all as read" button</action>
+    <action>Tap the "Search" button</action>
+    <action>Verify that a text field with the placeholder "Search articles" is focused and the keyboard is open</action>
+    <action>Verify that a "Back" button is to the left of the field and there is no "Clear search" button</action>
+    <action>Verify that the text "Find any article by its title, text, author or feed, read or not." is shown under a thin line, above the keyboard</action>
+    <action>Verify that the bottom tab bar is not shown</action>
+    <action>Type "TEXT plain" in the field</action>
+    <action>Verify that the line under the field says "1 article"</action>
+    <action>Verify that the only result is "Why plain text keeps outliving every app" from "Low Tech Notes", with its excerpt and an orange unread dot</action>
+    <action>Tap the "Clear search" button at the right end of the field</action>
+    <action>Verify that the field is empty and shows "Search articles", and the hint text is back</action>
+    <action>Type "mara" in the field</action>
+    <action>Verify that the line under the field says "3 articles"</action>
+    <action>Verify that the results are "Why plain text keeps outliving every app", "A week with a paper calendar" and "RSS never left", in that order</action>
+    <action>Tap the "Clear search" button</action>
+    <action>Type "week" in the field</action>
+    <action>Verify that the line under the field says "2 articles"</action>
+    <action>Verify that "A week with a paper calendar" is listed above "Slow software, fast trains" from "Signal Weekly"</action>
+    <action>Tap the "Clear search" button</action>
+    <action>Type "plain zebra" in the field</action>
+    <action>Verify that "No articles match" is shown with "Nothing found for “plain zebra”. Try fewer or different words." under it</action>
+    <action>Tap the "Clear search" button</action>
+    <action>Type "e" in the field</action>
+    <action>Verify that the line under the field says "9 articles"</action>
+    <action>Verify that no result is hidden behind the keyboard: the list ends at the keyboard's top edge</action>
+    <action>Scroll the results down to the end</action>
+    <action>Verify that "When italics whisper" from "Type Notes" is the last result and is fully visible</action>
+    <action>Tap the result "When italics whisper"</action>
+    <action>Verify that the article opens</action>
+    <action>Press the system Back button</action>
+    <action>Verify that the search screen is back with "e" in the field</action>
+    <action>Verify that the results are still scrolled to the end, with "When italics whisper" visible</action>
+    <action>Verify that the title "When italics whisper" is now grey and regular weight, with no unread dot</action>
+    <action>Verify that the keyboard is closed and no result is hidden behind the system bar at the bottom</action>
+    <action>Scroll the results up to the top</action>
+    <action>Verify that the line under the field still says "9 articles"</action>
+    <action>Tap the "Back" button to the left of the field</action>
+    <action>Verify that the Today tab is shown and the line under the title says "8 unread"</action>
+    <action>Tap the "Search" button</action>
+    <action>Verify that the field is empty and shows "Search articles", with the hint text and no results</action>
+    <action>Type "week" in the field</action>
+    <action>Tap the result "A week with a paper calendar"</action>
+    <action>Verify that the article "A week with a paper calendar" opens</action>
+    <action>Tap "Next article"</action>
+    <action>Verify that the article "Slow software, fast trains" opens and has no "Next article" button</action>
+    <action>Tap "Mark unread"</action>
+    <action>Verify that the search screen is back with "week" in the field and "2 articles" under it</action>
+    <action>Verify that "Slow software, fast trains" has an orange unread dot and "A week with a paper calendar" does not</action>
+    <action>Tap the result "A week with a paper calendar"</action>
+    <action>Tap the "Back" button at the top left of the article</action>
+    <action>Verify that the search screen is back with "week" in the field</action>
+  </actions>
+</journey>

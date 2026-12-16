@@ -2,6 +2,7 @@ package dev.trishtzy.rssreader.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -20,6 +22,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -31,14 +36,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -134,6 +146,37 @@ fun EmptyState(title: String, text: String, modifier: Modifier = Modifier, actio
     Text(text, style = sans(14, color = Palette.Muted, line = 1.45).copy(textAlign = TextAlign.Center))
     Spacer(Modifier.height(6.dp))
     action()
+}
+
+/**
+ * The design's one-line text field. [label] is what screen readers call it.
+ * [trailing] is a 44dp button at its right end, such as one that clears it.
+ */
+@Composable
+fun Field(
+    value: String, onChange: (String) -> Unit, label: String, placeholder: String, options: KeyboardOptions,
+    modifier: Modifier = Modifier, actions: KeyboardActions = KeyboardActions.Default, trailing: (@Composable () -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    BasicTextField(
+        value, onChange,
+        modifier.fillMaxWidth().height(52.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+        textStyle = sans(16), singleLine = true, keyboardOptions = options, keyboardActions = actions,
+        cursorBrush = SolidColor(Palette.Accent),
+    ) { text ->
+        Row(
+            Modifier.fillMaxSize()
+                .border(if (focused) 2.dp else 1.dp, if (focused) Palette.Accent else Palette.FieldLine, RoundedCornerShape(12.dp))
+                .padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Text(placeholder, style = sans(16, color = Palette.Faint), maxLines = 1)
+                text()
+            }
+            trailing?.invoke()
+        }
+    }
 }
 
 @Composable

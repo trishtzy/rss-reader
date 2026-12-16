@@ -9,6 +9,7 @@ import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.Library
 import dev.trishtzy.rssreader.data.Opml
 import dev.trishtzy.rssreader.data.Repository
+import dev.trishtzy.rssreader.ui.SearchState
 import dev.trishtzy.rssreader.ui.Tab
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import java.io.ByteArrayOutputStream
 sealed interface Overlay {
     data class Reader(val articleId: Long) : Overlay
     data object AddFeed : Overlay
+    data object Search : Overlay
 }
 
 data class UiState(
@@ -33,6 +35,8 @@ data class UiState(
     val feedId: Long? = null,
     /** The list the open article came from, so Next article follows the order on screen. */
     val queue: List<Long> = emptyList(),
+    /** Set while search is open, also underneath an article opened from it, so closing the article returns to it. */
+    val search: SearchState? = null,
     val refreshing: Boolean = false,
     /** Shown once in a snackbar. */
     val message: String? = null,
@@ -62,6 +66,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun showFolder(folder: String?) = state.update { it.copy(tab = Tab.Today, folder = folder, feedId = null) }
     fun showFeed(feedId: Long) = state.update { it.copy(tab = Tab.Today, folder = null, feedId = feedId) }
     fun showAddFeed() = state.update { it.copy(overlay = Overlay.AddFeed) }
+    /** Always starts a new, empty search. */
+    fun showSearch() = state.update { it.copy(overlay = Overlay.Search, search = SearchState()) }
 
     fun openArticle(id: Long, queue: List<Long>) {
         state.update { it.copy(overlay = Overlay.Reader(id), queue = queue) }
@@ -83,17 +89,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         closeOverlay()
     }
 
-    fun closeOverlay() = state.update { it.copy(overlay = null) }
+    /** An article opened from search closes back to the search. Everything else closes to the tabs. */
+    fun closeOverlay() = state.update {
+        if (it.overlay is Overlay.Reader && it.search != null) it.copy(overlay = Overlay.Search)
+        else it.copy(overlay = null, search = null)
+    }
 
     /** Returns false when there is nothing left to go back to, so the system can close the app. */
     fun canGoBack(ui: UiState) = ui.overlay != null || ui.tab != Tab.Today || ui.folder != null || ui.feedId != null
 
-    fun back() = state.update {
-        when {
-            it.overlay != null -> it.copy(overlay = null)
-            it.tab != Tab.Today -> it.copy(tab = Tab.Today)
-            else -> it.copy(folder = null, feedId = null)
-        }
+    fun back() {
+        if (state.value.overlay != null) return closeOverlay()
+        state.update { if (it.tab != Tab.Today) it.copy(tab = Tab.Today) else it.copy(folder = null, feedId = null) }
     }
 
     fun refresh() {

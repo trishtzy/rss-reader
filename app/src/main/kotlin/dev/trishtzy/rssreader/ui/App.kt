@@ -54,6 +54,7 @@ fun App(vm: AppViewModel) {
             if (library.loaded) when (val overlay = ui.overlay) {
                 is Overlay.Reader -> ArticleScreen(vm, overlay.articleId)
                 Overlay.AddFeed -> AddFeedScreen(vm)
+                Overlay.Search -> SearchScreen(vm)
                 null -> tabs.SaveableStateProvider(ui.tab.name) {
                     Column(Modifier.fillMaxSize()) {
                         when (ui.tab) {

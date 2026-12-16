@@ -90,8 +90,9 @@ fun ArticleList(
     if (library.feeds.isEmpty()) list() else PullToRefreshBox(ui.refreshing, vm::refresh, Modifier.fillMaxSize()) { list() }
 }
 
+/** One article as Today, Saved and search list it. */
 @Composable
-private fun ArticleRow(article: Article, feed: Feed?, now: Long, onClick: () -> Unit) = Column(
+fun ArticleRow(article: Article, feed: Feed?, now: Long, onClick: () -> Unit) = Column(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 18.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {

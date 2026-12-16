@@ -1,0 +1,61 @@
+# RSS Reader for Android
+
+A quiet RSS and Atom reader. It fetches feeds directly from each site and keeps everything on the phone: there is no account and no server.
+
+- **Today** lists every article, newest first, with folder filters and Mark all as read.
+- **Saved** keeps articles for later.
+- **Sources** groups your feeds into folders. Add a feed from a site's address, such as `news.ycombinator.com`, and the app finds its feed. Feeds can also be imported and exported as OPML.
+- **Search** covers every stored article's title, excerpt, author and feed name.
+- The **reader** shows the article text the feed provides, in three text sizes.
+
+It needs Android 8.0 or later, and is written in Kotlin with Jetpack Compose.
+
+## Build
+
+You need [Nix](https://nixos.org/download/) with flakes enabled, and an Android SDK with platform 36. The flake provides JDK 17 and Node 22. It looks for the SDK in `ANDROID_HOME`, then `~/Library/Android/sdk` on a Mac or `~/Android/Sdk` on Linux.
+
+```sh
+nix develop . --impure          # or: direnv allow
+./gradlew installDebug          # with a phone or emulator connected
+```
+
+## Test
+
+Use a dedicated emulator. The instrumented tests remove the app from it when they finish.
+
+```sh
+ANDROID_SERIAL=emulator-5554 FIXTURE_PORT=3210 test-support/check.sh
+```
+
+This runs the fixture server's test, the JVM tests, lint and the instrumented tests. `test-support/fixture-server.mjs` serves sample feeds, so the tests never touch real sites. If port 3210 is taken, or you run several emulators at once, choose another `FIXTURE_PORT`.
+
+## Journeys
+
+The files in `journeys/` describe complete tasks in plain language, in the format of [Android CLI Journeys](https://developer.android.com/tools/agents/android-cli/journeys). An agent carries out each step on an emulator and judges what it sees. They are separate from the Gradle tests, and one passing says nothing about the other. Recorded runs are in [`journeys/results/`](journeys/results/).
+
+Each journey's description says what state the app must be in. To prepare:
+
+```sh
+node test-support/fixture-server.mjs &
+adb reverse tcp:3210 tcp:3210
+./gradlew installDebug
+adb shell pm clear dev.trishtzy.rssreader
+curl -s http://127.0.0.1:3210/feeds.opml > /tmp/feeds.opml && adb push /tmp/feeds.opml /sdcard/Download/
+```
+
+Then open the app and import `feeds.opml`, unless the journey starts with no feeds. To switch the fixture scenario (`normal`, `offline`, `updated` or `broken`):
+
+```sh
+curl -X POST 'http://127.0.0.1:3210/__scenario?name=offline'
+```
+
+## Limits
+
+- Feeds refresh when the app opens, when you pull down on a list, and from Refresh all in Sources. There is no background refresh and there are no notifications.
+- The app only connects over HTTPS.
+- Each feed keeps at least its 200 newest articles, and older ones are removed. Saved articles are always kept.
+- The app shows what the feed contains. If a feed only carries a summary or a link, the rest opens in your browser.
+
+## Licences
+
+The fonts and libraries in the app are listed, with their licences, in Settings. The licence texts are in [`licenses/`](licenses/).

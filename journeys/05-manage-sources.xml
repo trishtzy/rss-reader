@@ -1,0 +1,54 @@
+<journey name="Manage sources">
+  <description>The app is freshly installed with no feeds. The fixture server runs the "normal" scenario, and feeds.opml (the fixture's seven feeds) is in the device's Downloads folder.</description>
+  <actions>
+    <action>Tap the Sources tab</action>
+    <action>Tap "More options"</action>
+    <action>Verify that the menu offers "Import from OPML"</action>
+    <action>Verify that the menu does not offer "Refresh all" or "Export to OPML"</action>
+    <action>Tap "Import from OPML"</action>
+    <action>In the system file picker, open "Downloads" from "Show roots" if it is not already showing</action>
+    <action>Tap "feeds.opml"</action>
+    <action>Verify that Sources shows the message "7 feeds added"</action>
+    <action>Verify that the header says "7 feeds in 3 folders"</action>
+    <action>Verify that the "All articles" row shows 9</action>
+    <action>Verify that "TECH" lists Low Tech Notes (3), Kernel Diary (1) and Query Plan (0)</action>
+    <action>Verify that "DESIGN" lists The Margin (2) and Type Notes (1)</action>
+    <action>Verify that "CULTURE" lists Field Guide (1) and Signal Weekly (1)</action>
+    <action>Verify that "Low Tech Notes" shows "lowtechnotes.blog" under its name</action>
+    <action>Tap "The Margin"</action>
+    <action>Verify that the Today tab is selected</action>
+    <action>Tap the Sources tab</action>
+    <action>Tap "All articles"</action>
+    <action>Verify that the Today tab is selected</action>
+    <action>Tap the Sources tab</action>
+    <action>Long-press "Kernel Diary"</action>
+    <action>Verify that a menu offers "Move to folder" and "Unsubscribe"</action>
+    <action>Tap "Move to folder"</action>
+    <action>Verify that a "Move to folder" dialog lists Tech, Design and Culture</action>
+    <action>Verify that "Tech" is the selected folder in the dialog</action>
+    <action>Tap "Design"</action>
+    <action>Verify that "Kernel Diary" is now listed under "DESIGN"</action>
+    <action>Verify that the header still says "7 feeds in 3 folders"</action>
+    <action>Long-press "Field Guide"</action>
+    <action>Tap "Unsubscribe"</action>
+    <action>Verify that a dialog asks "Unsubscribe from Field Guide?"</action>
+    <action>Verify that the dialog warns that the feed's articles are deleted, including saved ones</action>
+    <action>Tap "Cancel"</action>
+    <action>Verify that "Field Guide" is still listed</action>
+    <action>Long-press "Field Guide"</action>
+    <action>Tap "Unsubscribe"</action>
+    <action>Tap "Unsubscribe" in the dialog</action>
+    <action>Verify that the message "Unsubscribed from Field Guide" appears</action>
+    <action>Verify that "Field Guide" is no longer listed</action>
+    <action>Verify that the header says "6 feeds in 3 folders"</action>
+    <action>Verify that the "All articles" row shows 8</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Refresh all"</action>
+    <action>Verify that no feed says "Couldn't refresh"</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Export to OPML"</action>
+    <action>Verify that the system file picker offers to save a file named "feeds.opml"</action>
+    <action>Tap "SAVE"</action>
+    <action>Verify that Sources shows the message "Feeds exported"</action>
+  </actions>
+</journey>

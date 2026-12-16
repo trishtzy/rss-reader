@@ -1,16 +1,23 @@
 package dev.trishtzy.rssreader
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.trishtzy.rssreader.data.Article
+import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.Library
+import dev.trishtzy.rssreader.data.Opml
 import dev.trishtzy.rssreader.data.Repository
 import dev.trishtzy.rssreader.ui.Tab
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 /** A screen that covers the tabs. */
 sealed interface Overlay {
@@ -107,12 +114,71 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setRead(ids: List<Long>, read: Boolean) = launch { repository.setRead(ids, read) }
     fun setSaved(article: Article, saved: Boolean) = launch { repository.setSaved(article.id, saved) }
 
+    fun moveFeed(id: Long, folder: String) = launch { repository.moveFeed(id, folder) }
+
+    fun unsubscribe(feed: Feed) = launch {
+        repository.removeFeed(feed.id)
+        state.update { it.copy(feedId = it.feedId.takeIf { id -> id != feed.id }, message = "Unsubscribed from ${feed.title}") }
+    }
+
+    /** Where both file pickers end. Reads at most [MAX_OPML] bytes, off the main thread. */
+    fun importOpml(uri: Uri) = launch {
+        importOpml(withContext(Dispatchers.IO) {
+            runCatching {
+                resolver.openInputStream(uri)!!.use { input ->
+                    val bytes = ByteArrayOutputStream()
+                    val buffer = ByteArray(16 * 1024)
+                    while (bytes.size() <= MAX_OPML) bytes.write(buffer, 0, input.read(buffer).takeIf { it >= 0 } ?: break)
+                    bytes.toByteArray().takeIf { it.size <= MAX_OPML }
+                }
+            }.getOrNull()
+        })
+    }
+
+    /** Null means the file could not be read, or is far too large to be a list of feeds. */
+    suspend fun importOpml(bytes: ByteArray?) {
+        var added = 0
+        val message = if (bytes == null) "Couldn't read that file" else try {
+            val listed = withContext(Dispatchers.Default) { Opml.parse(bytes).size }
+            added = repository.importOpml(bytes)
+            importMessage(listed, added)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Not only exceptions: a file nested deeply enough overflows the stack while it is read.
+            "This isn't an OPML file"
+        }
+        // New feeds are worth looking at, so Add a feed steps aside for them.
+        state.update { it.copy(message = message, overlay = it.overlay.takeIf { o -> added == 0 || o != Overlay.AddFeed }) }
+    }
+
+    fun exportOpml(uri: Uri) = launch {
+        val written = withContext(Dispatchers.IO) {
+            runCatching { resolver.openOutputStream(uri, "wt")!!.use { it.write(repository.exportOpml().toByteArray()) } }
+        }
+        showMessage(if (written.isSuccess) "Feeds exported" else "Couldn't export your feeds")
+    }
+
+    private val resolver get() = getApplication<Application>().contentResolver
+
     fun showMessage(message: String) = state.update { it.copy(message = message) }
     fun messageShown() = state.update { it.copy(message = null) }
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }
+
+    private companion object {
+        const val MAX_OPML = 5 * 1024 * 1024
+    }
+}
+
+/** What to say after an import, given how many feeds the file lists and how many were new. */
+fun importMessage(listed: Int, added: Int) = when {
+    listed == 0 -> "There are no feeds in this file"
+    added == 0 -> if (listed == 1) "That feed is already in your sources" else "All $listed feeds are already in your sources"
+    added == 1 -> "1 feed added"
+    else -> "$added feeds added"
 }
 
 /** The id after [current] in the queue, skipping articles that no longer exist. */

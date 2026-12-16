@@ -1,0 +1,50 @@
+<journey name="Add a feed">
+  <description>The app is freshly installed with no feeds. The fixture server runs the "normal" scenario and the device reaches it at http://127.0.0.1:3210.</description>
+  <actions>
+    <action>Tap the Sources tab</action>
+    <action>Verify that the header says "No feeds yet"</action>
+    <action>Verify that the screen shows "Follow your first site"</action>
+    <action>Tap the "Add a feed" button</action>
+    <action>Verify that a screen titled "Add a feed" opens</action>
+    <action>Verify that the "Website or feed URL" field shows the placeholder "example.com"</action>
+    <action>Verify that the "Tech" folder chip is selected</action>
+    <action>Verify that the "Subscribe to Tech" button is disabled</action>
+    <action>Tap the "Website or feed URL" field</action>
+    <action>Verify that the keyboard has a URL layout, with a "/" key</action>
+    <action>Verify that the "Subscribe to Tech" button is visible above the keyboard</action>
+    <action>Type http://127.0.0.1:3210/nofeed</action>
+    <action>Verify that "No feed found at this address" appears</action>
+    <action>Verify that "Subscribe to Tech" is still disabled</action>
+    <action>Replace the text in the field with http://127.0.0.1:3210/lowtechnotes</action>
+    <action>Verify that the heading "Found 2 feeds" appears</action>
+    <action>Verify that the cards "Low Tech Notes" and "Low Tech Notes — Links" are listed</action>
+    <action>Verify that the "Low Tech Notes" card is the selected one</action>
+    <action>Verify that the "Low Tech Notes" card says "About 3 posts a week"</action>
+    <action>Tap the "Low Tech Notes — Links" card</action>
+    <action>Verify that "Low Tech Notes — Links" is now the selected card</action>
+    <action>Tap the "Low Tech Notes" card</action>
+    <action>Tap "New folder"</action>
+    <action>Verify that a "New folder" dialog opens with its "Add" button disabled</action>
+    <action>Type Science</action>
+    <action>Tap "Add"</action>
+    <action>Verify that a selected "Science" chip appears</action>
+    <action>Verify that the button says "Subscribe to Science"</action>
+    <action>Tap the "Design" chip</action>
+    <action>Verify that the button says "Subscribe to Design"</action>
+    <action>Tap "Subscribe to Design"</action>
+    <action>Verify that the message "Subscribed to Low Tech Notes" appears</action>
+    <action>Verify that the Sources header says "1 feed in 1 folder"</action>
+    <action>Verify that "Low Tech Notes" is listed under "DESIGN"</action>
+    <action>Verify that the "Low Tech Notes" row shows "lowtechnotes.blog"</action>
+    <action>Verify that the "Low Tech Notes" row has an unread badge of 3</action>
+    <action>Tap the "Add a feed" button in the header</action>
+    <action>Verify that the "Website or feed URL" field is empty again, with no results below it</action>
+    <action>Type http://127.0.0.1:3210/lowtechnotes in the field</action>
+    <action>Verify that the heading "Found 2 feeds" appears</action>
+    <action>Tap "Subscribe to Tech"</action>
+    <action>Verify that "You're already subscribed to Low Tech Notes" appears</action>
+    <action>Verify that the "Add a feed" screen is still open</action>
+    <action>Tap "Close"</action>
+    <action>Verify that Sources still says "1 feed in 1 folder"</action>
+  </actions>
+</journey>

@@ -1,0 +1,22 @@
+<journey name="Import from an OPML file">
+  <description>The app is freshly installed with no feeds. The fixture server runs the "normal" scenario, and feeds.opml (the fixture's seven feeds) is in the device's Downloads folder.</description>
+  <actions>
+    <action>Tap the Sources tab</action>
+    <action>Tap the "Add a feed" button</action>
+    <action>Tap "Import from an OPML file"</action>
+    <action>In the system file picker, open "Downloads" from "Show roots" if it is not already showing</action>
+    <action>Tap "feeds.opml"</action>
+    <action>Verify that the message "7 feeds added" appears</action>
+    <action>Verify that the "Add a feed" screen has closed and Sources is showing</action>
+    <action>Verify that the header says "7 feeds in 3 folders"</action>
+    <action>Verify that the folders "TECH", "DESIGN" and "CULTURE" are listed</action>
+    <action>Verify that the "All articles" row shows 9</action>
+    <action>Tap the "Add a feed" button in the header</action>
+    <action>Tap "Import from an OPML file"</action>
+    <action>Tap "feeds.opml" in the system file picker</action>
+    <action>Verify that the message "All 7 feeds are already in your sources" appears</action>
+    <action>Verify that the "Add a feed" screen is still open</action>
+    <action>Tap "Close"</action>
+    <action>Verify that Sources still says "7 feeds in 3 folders"</action>
+  </actions>
+</journey>

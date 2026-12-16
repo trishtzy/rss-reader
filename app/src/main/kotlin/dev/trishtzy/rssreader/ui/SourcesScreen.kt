@@ -1,7 +1,209 @@
 package dev.trishtzy.rssreader.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.trishtzy.rssreader.AppViewModel
+import dev.trishtzy.rssreader.data.Feed
+import dev.trishtzy.rssreader.data.hostOf
+
+/** "7 feeds in 3 folders". Only folders that hold a feed count, to match the list below. */
+fun sourcesSummary(feeds: Int, folders: Int) = when (feeds) {
+    0 -> "No feeds yet"
+    else -> "$feeds ${if (feeds == 1) "feed" else "feeds"} in $folders ${if (folders == 1) "folder" else "folders"}"
+}
 
 @Composable
-fun SourcesScreen(vm: AppViewModel) = ScreenHeader("Sources", "")
+fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
+    val library by vm.library.collectAsStateWithLifecycle()
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val groups = remember(library.folders, library.feeds) {
+        library.folders.map { folder -> folder to library.feeds.filter { it.folder == folder } }.filter { it.second.isNotEmpty() }
+    }
+    val unread = remember(library.articles) { library.articles.filter { !it.read }.groupingBy { it.feedId }.eachCount() }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importOpml(it) } }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+        uri?.let { vm.exportOpml(it) }
+    }
+
+    ScreenHeader("Sources", sourcesSummary(library.feeds.size, groups.size), bottom = 12) {
+        IconAction(Icons.Add, "Add a feed", Modifier.background(Palette.Ink, CircleShape), Palette.White, onClick = vm::showAddFeed)
+        Box {
+            var open by remember { mutableStateOf(false) }
+            IconAction(Icons.More, "More options") { open = true }
+            // Refreshing or exporting nothing would do nothing, so those wait for the first feed.
+            // Any file may be picked: an .opml file rarely reports a type of its own.
+            Menu(
+                open, { open = false },
+                ("Refresh all" to vm::refresh).takeIf { library.feeds.isNotEmpty() },
+                "Import from OPML" to { importer.launch(arrayOf("*/*")) },
+                ("Export to OPML" to { exporter.launch("feeds.opml") }).takeIf { library.feeds.isNotEmpty() },
+            )
+        }
+    }
+    if (ui.refreshing) {
+        LinearProgressIndicator(
+            Modifier.fillMaxWidth().height(1.dp).semantics { contentDescription = "Refreshing" },
+            color = Palette.Accent, trackColor = Palette.Line,
+        )
+    } else Hairline()
+
+    if (library.feeds.isEmpty()) {
+        EmptyState("Follow your first site", "Add a blog or news site and its new posts will be waiting for you in Today.") {
+            PillButton("Add a feed", height = 44, size = 14, onClick = vm::showAddFeed)
+        }
+    } else LazyColumn(Modifier.fillMaxSize()) {
+        item("all") {
+            SourceRow(Modifier.clickable { vm.showFolder(null) }) {
+                Box(Modifier.size(32.dp).background(Palette.AccentSoft, RoundedCornerShape(8.dp)), Alignment.Center) {
+                    Icon(Icons.Today, null, Modifier.size(18.dp), Palette.AccentText)
+                }
+                Text("All articles", Modifier.weight(1f), style = sans(16, 600))
+                Text(
+                    "${unread.values.sum()}", Modifier.semantics { contentDescription = "${unread.values.sum()} unread" },
+                    style = sans(14, 500, Palette.Strong),
+                )
+            }
+            Hairline()
+        }
+        groups.forEach { (folder, feeds) ->
+            item("folder:$folder") {
+                Text(
+                    folder.uppercase(), Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
+                    style = sans(12, 600, Palette.Muted, 1.3, 0.06),
+                )
+            }
+            items(feeds, { it.id }) { FeedRow(it, unread[it.id] ?: 0, library.folders, vm) }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Row(
+    modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 20.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically, content = content,
+)
+
+private enum class FeedStep { Menu, Move, Unsubscribe }
+
+@Composable
+private fun FeedRow(feed: Feed, unread: Int, folders: List<String>, vm: AppViewModel) = Box {
+    var step by remember { mutableStateOf<FeedStep?>(null) }
+    val close = { step = null }
+
+    SourceRow(
+        Modifier.combinedClickable(onLongClickLabel = "Feed options", onLongClick = { step = FeedStep.Menu }) { vm.showFeed(feed.id) },
+    ) {
+        FeedIcon(feed, 32)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(feed.title, style = sans(16, 500, line = 1.3), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (feed.failed) Text("Couldn't refresh", style = sans(13, color = Palette.AccentText, line = 1.3))
+            else Text(
+                hostOf(feed.siteUrl.ifEmpty { feed.url }), style = sans(13, color = Palette.Muted, line = 1.3),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier.defaultMinSize(minWidth = 28.dp).height(24.dp)
+                .background(if (unread > 0) Palette.AccentSoft else Palette.Track, CircleShape).padding(horizontal = 8.dp),
+            Alignment.Center,
+        ) {
+            Text(
+                "$unread", Modifier.semantics { contentDescription = "$unread unread" },
+                style = sans(12, 600, if (unread > 0) Palette.AccentText else Palette.Muted, 1.0),
+            )
+        }
+    }
+
+    Menu(
+        step == FeedStep.Menu, close,
+        "Move to folder" to { step = FeedStep.Move }, "Unsubscribe" to { step = FeedStep.Unsubscribe },
+    )
+    if (step == FeedStep.Move) ReaderDialog("Move to folder", onDismiss = close) {
+        Column(Modifier.selectableGroup()) {
+            folders.forEach { folder ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(folder == feed.folder, role = Role.RadioButton) {
+                        vm.moveFeed(feed.id, folder)
+                        close()
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioRing(folder == feed.folder)
+                    Text(folder, style = sans(16))
+                }
+            }
+        }
+    }
+    if (step == FeedStep.Unsubscribe) ReaderDialog(
+        "Unsubscribe from ${feed.title}?", onDismiss = close, confirm = "Unsubscribe", onConfirm = { vm.unsubscribe(feed); close() },
+    ) {
+        Text("This deletes its articles from this device, including the ones you saved.", style = sans(14, color = Palette.Strong, line = 1.45))
+    }
+}
+
+/** A dropdown of plain actions. Null entries are left out. */
+@Composable
+private fun Menu(open: Boolean, close: () -> Unit, vararg actions: Pair<String, () -> Unit>?) =
+    DropdownMenu(open, close, containerColor = Palette.White) {
+        actions.filterNotNull().forEach { (label, action) ->
+            DropdownMenuItem({ Text(label, style = sans(16)) }, { close(); action() })
+        }
+    }
+
+/** A dialog in the design's type and colours. Without [confirm] it only offers Cancel. */
+@Composable
+internal fun ReaderDialog(
+    title: String, onDismiss: () -> Unit, confirm: String? = null, enabled: Boolean = true, onConfirm: () -> Unit = {},
+    content: @Composable () -> Unit,
+) = AlertDialog(
+    onDismiss,
+    confirmButton = {
+        if (confirm != null) TextButton(onConfirm, enabled = enabled) {
+            Text(confirm, style = sans(14, 600, if (enabled) Palette.AccentText else Palette.Faint))
+        }
+    },
+    dismissButton = { TextButton(onDismiss) { Text("Cancel", style = sans(14, 600, Palette.Strong)) } },
+    title = { Text(title, style = sans(20, 600, line = 1.3)) },
+    text = content, containerColor = Palette.White,
+)

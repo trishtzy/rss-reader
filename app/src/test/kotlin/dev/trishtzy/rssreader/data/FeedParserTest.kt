@@ -1,6 +1,8 @@
 package dev.trishtzy.rssreader.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
@@ -49,6 +51,47 @@ class FeedParserTest {
         )
         assertEquals("One", feed.items.single().title)
         assertEquals("https://old.example/1", feed.items.single().guid)
+    }
+
+    private fun rssItem(item: String) = parse(
+        "<rss><channel><title>News</title><link>https://news.example/</link><item><title>A story</title>" +
+            "<link>https://story.example/a</link>$item</item></channel></rss>",
+    ).items.single()
+
+    @Test fun anExcerptOfNothingButLinkTextIsEmpty() {
+        val comments = "<a href=\"https://news.example/item?id=1\">Comments</a>"
+        val linkOnly = rssItem("<description><![CDATA[$comments]]></description>")
+        assertEquals("", linkOnly.excerpt)
+        assertEquals(comments, linkOnly.html)
+        assertEquals("", rssItem("<description><![CDATA[<p><a href='/1'>Article</a> | <a href='/2'>Comments</a></p>]]></description>").excerpt)
+        // Real words around a link stay exactly as they were.
+        assertEquals("Read the Comments first.", rssItem("<description><![CDATA[Read the $comments first.]]></description>").excerpt)
+        assertEquals("Comments", rssItem("<description>Comments</description>").excerpt)
+        assertEquals("", rssItem("<description><![CDATA[<a href='/a'><img src='/a.png'></a>]]></description>").excerpt)
+    }
+
+    @Test fun addsTheCommentsElementAsALinkOnce() {
+        val link = "<p><a href=\"https://news.example/item?id=1\">Comments</a></p>"
+        val bare = rssItem("<comments>https://news.example/item?id=1</comments>")
+        assertEquals(link, bare.html)
+        assertEquals("", bare.excerpt)
+        val article = rssItem("<comments>/item?id=1</comments><slash:comments>12</slash:comments><description>Some words.</description>")
+        assertEquals("Some words.$link", article.html)
+        assertEquals("Some words.", article.excerpt)
+        // Hacker News gives the same address in both places.
+        val twice = "<a href=\"http://news.example/item?id=1\">Comments</a>"
+        assertEquals(twice, rssItem("<comments>https://news.example/item?id=1</comments><description><![CDATA[$twice]]></description>").html)
+        assertEquals("", rssItem("<comments>mailto:a@news.example</comments>").html)
+        // A self post's discussion is the article itself.
+        assertEquals("Ask away.", rssItem("<comments>http://story.example/a/</comments><description>Ask away.</description>").html)
+        val full = rssItem("<comments>https://news.example/item?id=1</comments><content:encoded><![CDATA[<p>Short post.</p>]]></content:encoded>")
+        assertEquals("<p>Short post.</p>$link", full.html)
+        assertEquals("Short post.", full.excerpt)
+    }
+
+    @Test fun comparesAddresses() {
+        assertTrue(sameAddress("http://a.example/x/", " https://a.example/x"))
+        assertFalse(sameAddress("https://a.example/x?id=1", "https://a.example/x?id=2"))
     }
 
     @Test fun rejectsWebPages() {

@@ -41,13 +41,15 @@ object FeedParser {
                 ?.value().orEmpty().takeIf { it.startsWith("http") }.orEmpty()
             val link = resolve(site.ifEmpty { url }, item.textOf("link").ifEmpty { permalink })
             val description = item.textOf("description")
+            val body = item.textOf("content:encoded").ifEmpty { description }
             item(
                 guid = guid?.value().orEmpty(),
                 title = item.textOf("title"),
                 link = link,
                 author = item.textOf("dc:creator").ifEmpty { item.textOf("author") },
-                html = item.textOf("content:encoded").ifEmpty { description },
-                summary = description,
+                html = withComments(body, resolve(site.ifEmpty { url }, item.textOf("comments")), link),
+                // Not the html, or the added Comments link would end the excerpt.
+                summary = description.ifEmpty { body },
                 date = parseDate(item.textOf("pubdate")) ?: parseDate(item.textOf("dc:date")),
             )
         }
@@ -76,7 +78,7 @@ object FeedParser {
     private fun item(
         guid: String, title: String, link: String, author: String, html: String, summary: String, date: Long?,
     ): ParsedItem? {
-        val excerpt = plain(summary.ifEmpty { html }).take(400)
+        val excerpt = summary.ifEmpty { html }.let { if (onlyLinks(it)) "" else plain(it).take(400) }
         val cleanTitle = plain(title).ifEmpty { excerpt.take(90) }
         if (cleanTitle.isEmpty() && link.isEmpty()) return null
         return ParsedItem(
@@ -88,6 +90,20 @@ object FeedParser {
             excerpt = excerpt,
             publishedAt = date,
         )
+    }
+
+    /** Adds the item's <comments> address as a link, unless it is the item's own or the body already links there. */
+    private fun withComments(html: String, comments: String, link: String): String {
+        if (!comments.startsWith("http") || sameAddress(comments, link)) return html
+        val linked = Jsoup.parseBodyFragment(html, link).select("a[href]").any { sameAddress(it.absUrl("href"), comments) }
+        return if (linked) html else "$html<p><a href=\"${org.jsoup.nodes.Entities.escape(comments)}\">Comments</a></p>"
+    }
+
+    /** Link text alone, such as the "Comments" of Hacker News, says nothing as an excerpt. */
+    private fun onlyLinks(html: String): Boolean {
+        val body = Jsoup.parseBodyFragment(html).body()
+        val links = body.select("a").remove()
+        return links.isNotEmpty() && body.text().none(Char::isLetterOrDigit)
     }
 
     /** Atom text can be plain, escaped HTML, or inline XHTML. Returns HTML for all three. */
@@ -117,6 +133,11 @@ internal fun resolve(base: String, link: String): String {
     if (link.isBlank()) return ""
     return runCatching { URI(base).resolve(link.trim()).toString() }.getOrDefault(link.trim())
 }
+
+/** Whether two addresses lead to the same page. Ignores http or https and a trailing slash. */
+fun sameAddress(a: String, b: String): Boolean = bare(a) == bare(b)
+
+internal fun bare(url: String): String = url.trim().substringAfter("://").trimEnd('/')
 
 fun hostOf(url: String): String =
     runCatching { URI(url).host }.getOrNull()?.removePrefix("www.") ?: url

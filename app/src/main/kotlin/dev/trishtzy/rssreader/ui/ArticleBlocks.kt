@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.trishtzy.rssreader.data.Block
 import dev.trishtzy.rssreader.data.Span
+import dev.trishtzy.rssreader.data.bare
 import dev.trishtzy.rssreader.data.longDate
 import java.time.ZoneId
 
@@ -74,18 +75,34 @@ private fun List<Block>.text() = flatMap { it.spans }.joinToString("") { it.text
  * Link-only feeds, whose body is empty or nothing but links, give the excerpt instead, or nothing at all.
  */
 fun readerBlocks(parsed: List<Block>, title: String, excerpt: String): List<Block> {
-    val first = parsed.firstOrNull()
-    val repeatsTitle = first is Block.Heading && listOf(first).text().equals(title.trim(), ignoreCase = true)
-    val body = if (repeatsTitle) parsed.drop(1) else parsed
-    val hasContent = body.any { block ->
-        block is Block.Image || block is Block.Code ||
-            block.spans.any { it.link == null && it.text.any(Char::isLetterOrDigit) }
-    }
+    val body = parsed.withoutTitle(title)
     return when {
-        hasContent -> body
+        body.hasContent() -> body
         excerpt.isNotBlank() && excerpt.trim() != body.text() -> listOf(Block.Paragraph(listOf(Span(excerpt.trim()))))
         else -> emptyList()
     }
+}
+
+/**
+ * The links of a link-only body, such as the Comments link of Hacker News, which the reader offers under
+ * Open in browser. Each address is listed once, and one that repeats the article's own [link] is left out.
+ */
+fun readerLinks(parsed: List<Block>, title: String, link: String): List<Span> {
+    val body = parsed.withoutTitle(title)
+    if (body.hasContent()) return emptyList()
+    return body.flatMap { it.spans }.filter { it.link != null && it.text.isNotBlank() && bare(it.link) != bare(link) }
+        .distinctBy { bare(it.link.orEmpty()) }.map { Span(it.text.trim(), link = it.link) }
+}
+
+private fun List<Block>.withoutTitle(title: String): List<Block> {
+    val first = firstOrNull()
+    val repeatsTitle = first is Block.Heading && listOf(first).text().equals(title.trim(), ignoreCase = true)
+    return if (repeatsTitle) drop(1) else this
+}
+
+/** Words, a picture or code. Links alone are not content. */
+private fun List<Block>.hasContent() = any { block ->
+    block is Block.Image || block is Block.Code || block.spans.any { it.link == null && it.text.any(Char::isLetterOrDigit) }
 }
 
 /** Draws body blocks in the design's reading type. [size] is the paragraph size in sp. */

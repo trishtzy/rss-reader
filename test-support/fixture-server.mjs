@@ -24,6 +24,8 @@ const jobQueue = `<p>The old runner lost jobs whenever a worker died <em>between
 <p><img src="${BASE}/images/queue.png" alt="Diagram of the queue"></p>
 ${'<p>Each step runs in a single transaction, so a crash simply releases the row for the next worker to pick up again.</p>'.repeat(12)}`;
 
+const DISCUSSION = 'https://signalweekly.example/item?id=4242';
+
 export const feeds = {
   'low-tech-notes': { title: 'Low Tech Notes', site: 'https://lowtechnotes.blog', folder: 'Tech', author: 'Mara Ellis', posts: [
     post('plain-text', 'Why plain text keeps outliving every app', 12 * MINUTE, 'Notes I wrote years ago still open everywhere. Most of the clever editors I moved to since then do not.', { body: plainText }),
@@ -41,8 +43,8 @@ export const feeds = {
     post('personal-website', 'The quiet return of the personal website', 3 * HOUR, 'Hand-made homepages are back, and this time their owners mean to keep them.'),
   ] },
   'signal-weekly': { title: 'Signal Weekly', site: 'https://signalweekly.example', folder: 'Culture', author: '', posts: [
-    // Link-only, like Hacker News: no body and no excerpt.
-    post('slow-software', 'Slow software, fast trains', 5 * HOUR, ''),
+    // Link-only, like Hacker News: the description is nothing but a link to the discussion.
+    post('slow-software', 'Slow software, fast trains', 5 * HOUR, `<a href="${DISCUSSION}">Comments</a>`, { comments: DISCUSSION }),
   ] },
   'query-plan': { title: 'Query Plan', site: 'https://queryplan.example', folder: 'Tech', author: '', posts: [] },
   'type-notes': { title: 'Type Notes', site: 'https://typenotes.example', folder: 'Design', author: 'Jun Park', posts: [
@@ -63,7 +65,7 @@ function rss(feed, scenario, now) {
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
 <title>${escape(feed.title)}</title><link>${feed.site}</link>
 ${posts.map(p => `<item><title>${escape(p.title)}</title><link>${feed.site}/${p.slug}</link><guid isPermaLink="false">${p.slug}</guid>
-<dc:creator>${escape(feed.author)}</dc:creator><pubDate>${new Date(now - p.age).toUTCString()}</pubDate>
+<dc:creator>${escape(feed.author)}</dc:creator><pubDate>${new Date(now - p.age).toUTCString()}</pubDate>${p.comments ? `<comments>${escape(p.comments)}</comments>` : ''}
 <description>${escape(p.excerpt)}</description>${p.body ? `<content:encoded><![CDATA[${p.body}]]></content:encoded>` : ''}</item>`).join('\n')}
 </channel></rss>`;
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.trishtzy.rssreader.AppViewModel
@@ -60,6 +61,7 @@ import dev.trishtzy.rssreader.data.Article
 import dev.trishtzy.rssreader.data.ArticleBody
 import dev.trishtzy.rssreader.data.Block
 import dev.trishtzy.rssreader.data.Feed
+import dev.trishtzy.rssreader.data.Span
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -83,12 +85,14 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
     val context = LocalContext.current
     val textSize by vm.preferences.textSize.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
-    val blocks by produceState<List<Block>?>(null) {
+    val body by produceState<Pair<List<Block>, List<Span>>?>(null) {
         value = withContext(Dispatchers.Default) {
-            val base = article.link.ifEmpty { feed?.siteUrl.orEmpty() }
-            readerBlocks(ArticleBody.parse(vm.repository.html(article.id), base), article.title, article.excerpt)
+            val parsed = ArticleBody.parse(vm.repository.html(article.id), article.link.ifEmpty { feed?.siteUrl.orEmpty() })
+            readerBlocks(parsed, article.title, article.excerpt) to readerLinks(parsed, article.title, article.link)
         }
     }
+    val blocks = body?.first
+    val links = body?.second.orEmpty()
     val open = { url: String -> if (!context.openInBrowser(url)) vm.showMessage("Couldn't open this link") }
 
     Column(Modifier.fillMaxSize()) {
@@ -129,16 +133,15 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
                     }
                 }
             }
-            if (isWebLink(article.link) && blocks != null) {
-                // With nothing to read here, the browser is the main action.
-                if (blocks.isNullOrEmpty()) PillButton("Open in browser", height = 44, size = 14, icon = Icons.OpenExternal) { open(article.link) }
-                else Row(
-                    Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { open(article.link) },
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Open in browser", style = sans(15, 500, Palette.AccentText))
-                    Icon(Icons.OpenExternal, null, Modifier.size(16.dp), Palette.AccentText)
+            if (blocks != null && (isWebLink(article.link) || links.isNotEmpty())) Column {
+                when {
+                    !isWebLink(article.link) -> Unit
+                    // With nothing to read here, the browser is the main action.
+                    blocks.isEmpty() -> PillButton("Open in browser", height = 44, size = 14, icon = Icons.OpenExternal) { open(article.link) }
+                    else -> TextLink("Open in browser") { open(article.link) }
                 }
+                // What a link-only feed sent instead of a body, such as the discussion on Hacker News.
+                links.forEach { link -> TextLink(link.text) { open(link.link.orEmpty()) } }
             }
         }
         Column(Modifier.background(Palette.Bar)) {
@@ -159,6 +162,15 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
             }
         }
     }
+}
+
+@Composable
+private fun TextLink(text: String, onClick: () -> Unit) = Row(
+    Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick),
+    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(text, Modifier.weight(1f, fill = false), style = sans(15, 500, Palette.AccentText), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Icon(Icons.OpenExternal, null, Modifier.size(16.dp), Palette.AccentText)
 }
 
 /** The 2dp line under the top bar. Full when the whole article fits on screen. */

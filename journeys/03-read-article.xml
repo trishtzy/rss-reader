@@ -31,6 +31,7 @@
     <action>Verify that "Signal Weekly" is shown above the title</action>
     <action>Verify that the line under the title is only a date, with no author</action>
     <action>Verify that the text "This feed only includes a link to the article." is shown</action>
+    <action>Verify that a "Comments" link is shown under "Open in browser"</action>
     <action>Tap the "Back" button in the top bar</action>
     <action>Verify that the Today list is shown again</action>
     <action>Tap the article titled "Slow software, fast trains"</action>

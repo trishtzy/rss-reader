@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,8 +26,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import coil3.SingletonImageLoader
 import dev.trishtzy.rssreader.data.Article
 import dev.trishtzy.rssreader.data.FeedCandidate
+import dev.trishtzy.rssreader.data.Http
+import dev.trishtzy.rssreader.data.HttpResult
 import dev.trishtzy.rssreader.data.ParsedFeed
 import dev.trishtzy.rssreader.data.ParsedItem
+import dev.trishtzy.rssreader.data.Repository
+import dev.trishtzy.rssreader.data.Store
+import dev.trishtzy.rssreader.data.UrlConnectionHttp
 import dev.trishtzy.rssreader.data.longDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -186,6 +192,40 @@ class ArticleScreenTest : ReaderTest() {
         compose.onNodeWithText("Open in browser").assertIsDisplayed().performClick()
         waitUntil { started.isNotEmpty() }
         assertEquals("https://signalweekly.example/slow-software", started.single().dataString)
+    }
+
+    @Test fun commentsLinkOfALinkOnlyArticleOpensTheDiscussion() {
+        start(LINK_ONLY)
+        waitForText("Comments")
+        // The feed names the discussion in its description and in <comments>, and it is offered once.
+        val comments = compose.onAllNodes(hasText("Comments")).fetchSemanticsNodes().single()
+        with(compose.density) { assertTrue(comments.touchBoundsInRoot.height >= 44.dp.toPx()) }
+        compose.onNodeWithText("Open in browser").assertIsDisplayed()
+        compose.onNodeWithText("This feed only includes a link to the article.").assertIsDisplayed()
+        interceptActivities()
+        compose.onNodeWithText("Comments").assertIsDisplayed().performClick()
+        waitUntil { started.isNotEmpty() }
+        assertEquals(Intent.ACTION_VIEW, started.single().action)
+        assertEquals("https://signalweekly.example/item?id=4242", started.single().dataString)
+    }
+
+    @Test fun anExcerptStoredFromLinkTextIsCorrectedByTheNextFullRefresh() {
+        var notModified = true
+        val http = Http { url, etag, modified -> if (notModified) HttpResult(url, 304, ByteArray(0)) else UrlConnectionHttp().get(url, etag, modified) }
+        val store = Store(app, null)
+        val repository = Repository(store, http)
+        // What an earlier version stored for this article.
+        val old = ParsedItem("slow-software", LINK_ONLY, "https://signalweekly.example/slow-software", "", "<a href=\"https://signalweekly.example/item?id=4242\">Comments</a>", "Comments", null)
+        runBlocking {
+            repository.subscribe(FeedCandidate("$BASE/feeds/signal-weekly.xml", ParsedFeed("Signal Weekly", "", listOf(old))), "Culture")
+            // 304 Not Modified sends no articles, so nothing is parsed again and the old excerpt stays.
+            assertEquals(0, repository.refresh())
+            assertEquals("Comments", repository.library.value.articles.single().excerpt)
+            notModified = false
+            repository.refresh()
+            assertEquals("", repository.library.value.articles.single().excerpt)
+        }
+        store.close()
     }
 
     @Test fun excerptStandsInForAMissingBody() {

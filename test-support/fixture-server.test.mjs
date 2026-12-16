@@ -12,6 +12,11 @@ test('fixtures serve feeds, a site with two feeds, and failure scenarios', async
   const scenario = name => fetch(`${base}/__scenario?name=${name}`, { method: 'POST' });
 
   assert.match(await text('/feeds/low-tech-notes.xml'), /Why plain text keeps outliving every app/);
+  // Signal Weekly is link-only: a <comments> element, and a description that is just that link.
+  const discussion = 'https://signalweekly.example/item?id=4242';
+  const linkOnly = await text('/feeds/signal-weekly.xml');
+  assert.ok(linkOnly.includes(`<comments>${discussion}</comments>`));
+  assert.ok(linkOnly.includes(`<description>&lt;a href=&quot;${discussion}&quot;&gt;Comments&lt;/a&gt;</description>`));
   assert.equal((await text('/lowtechnotes')).match(/rel="alternate"/g).length, 2);
   assert.equal((await text('/feeds.opml')).match(/xmlUrl/g).length, 7);
   assert.equal((await fetch(`${base}/feeds/none.xml`)).status, 404);

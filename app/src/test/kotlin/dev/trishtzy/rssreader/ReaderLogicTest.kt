@@ -7,6 +7,7 @@ import dev.trishtzy.rssreader.ui.byline
 import dev.trishtzy.rssreader.ui.isWebLink
 import dev.trishtzy.rssreader.ui.readMinutes
 import dev.trishtzy.rssreader.ui.readerBlocks
+import dev.trishtzy.rssreader.ui.readerLinks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,6 +55,30 @@ class ReaderLogicTest {
         for (html in listOf("<p>Read <a href='/x'>this</a></p>", "<img src='/i.png'>", "<pre>x = 1</pre>")) {
             val parsed = parse(html)
             assertEquals(parsed, readerBlocks(parsed, "Title", "Excerpt"))
+        }
+    }
+
+    @Test fun linkOnlyBodiesOfferTheirLinks() {
+        val comments = Span("Comments", link = "https://news.example.com/item?id=1")
+        val html = "<a href='https://news.example.com/item?id=1'>Comments</a>"
+        assertEquals(listOf(comments), readerLinks(parse(html), "A link", "https://story.example/a"))
+        assertEquals(listOf(comments), readerLinks(parse("<h1>A link</h1><p> $html </p>"), "A link", ""))
+        // Not the article's own address, and no address twice.
+        assertEquals(emptyList<Span>(), readerLinks(parse(html), "Ask: a question", "http://news.example.com/item?id=1/"))
+        assertEquals(
+            listOf(Span("Article", link = "https://story.example/b"), comments),
+            readerLinks(parse("<a href='https://story.example/a/'>Me</a> <a href='https://story.example/b'>Article</a> | $html<p>$html</p>"), "A link", "https://story.example/a"),
+        )
+        assertEquals(emptyList<Span>(), readerLinks(emptyList(), "A link", "https://story.example/a"))
+    }
+
+    @Test fun bodiesWithContentKeepTheirLinksInPlace() {
+        val link = "<a href='https://news.example.com/item?id=1'>Comments</a>"
+        // A linked image, and articles that start or end with links, are not link-only.
+        for (html in listOf("<a href='/big'><img src='/i.png'></a>", "<p>$link</p><p>Words here.</p>", "<p>Words here.</p><p>$link</p>", "<pre>x = 1</pre>$link")) {
+            val parsed = parse(html)
+            assertEquals(html, parsed, readerBlocks(parsed, "Title", "Excerpt"))
+            assertEquals(html, emptyList<Span>(), readerLinks(parsed, "Title", "https://story.example/a"))
         }
     }
 

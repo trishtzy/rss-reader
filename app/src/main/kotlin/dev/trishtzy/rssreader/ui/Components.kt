@@ -25,8 +25,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +135,14 @@ fun EmptyState(title: String, text: String, modifier: Modifier = Modifier, actio
     Spacer(Modifier.height(6.dp))
     action()
 }
+
+@Composable
+fun ReaderSnackbar(data: SnackbarData) = Snackbar(
+    Modifier.padding(12.dp), containerColor = Palette.Ink,
+    action = data.visuals.actionLabel?.let {
+        { TextButton(data::performAction) { Text(it, style = sans(14, 600, Palette.AccentSoft)) } }
+    },
+) { Text(data.visuals.message, style = sans(14, color = Palette.White)) }
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Today("Today", Icons.Today), Saved("Saved", Icons.Saved), Sources("Sources", Icons.Sources), Settings("Settings", Icons.Settings)

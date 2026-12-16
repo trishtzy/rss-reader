@@ -37,6 +37,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val library: StateFlow<Library> = repository.library
     private val state = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = state
+    val preferences = ReaderPreferences(application)
 
     init {
         viewModelScope.launch {
@@ -58,6 +59,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun openArticle(id: Long, queue: List<Long>) {
         state.update { it.copy(overlay = Overlay.Reader(id), queue = queue) }
         setRead(listOf(id), true)
+    }
+
+    /** Where Next article leads from the open one, or null on the last article. */
+    fun nextArticle(ui: UiState, library: Library): Long? {
+        val reader = ui.overlay as? Overlay.Reader ?: return null
+        return nextInQueue(ui.queue, reader.articleId, library.articles.mapTo(HashSet()) { it.id })
+    }
+
+    fun openNextArticle() {
+        nextArticle(state.value, library.value)?.let { openArticle(it, state.value.queue) }
+    }
+
+    fun markUnreadAndClose(id: Long) {
+        setRead(listOf(id), false)
+        closeOverlay()
     }
 
     fun closeOverlay() = state.update { it.copy(overlay = null) }
@@ -97,4 +113,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }
+}
+
+/** The id after [current] in the queue, skipping articles that no longer exist. */
+fun nextInQueue(queue: List<Long>, current: Long, existing: Set<Long>): Long? {
+    val at = queue.indexOf(current)
+    return if (at < 0) null else queue.drop(at + 1).firstOrNull { it in existing }
 }

@@ -1,0 +1,40 @@
+<journey name="Read an article">
+  <description>The app is open on Today with the fixture feeds already imported (feeds.opml from the fixture server) and the fixture server in the "normal" scenario. Nothing has been read or saved, and the text size is Default.</description>
+  <actions>
+    <action>Tap the article titled "A small job queue that never drops a message"</action>
+    <action>Verify that the reader shows the title "A small job queue that never drops a message"</action>
+    <action>Verify that "Kernel Diary" is shown above the title</action>
+    <action>Verify that "2 min read" is shown next to "Kernel Diary"</action>
+    <action>Verify that the line under the title starts with "Ivo Lindqvist ·" followed by today's date</action>
+    <action>Verify that the body shows the heading "The table"</action>
+    <action>Verify that a code block starting with "CREATE TABLE jobs (" is shown under the heading</action>
+    <action>Verify that the title appears only once on the screen</action>
+    <action>Tap the "Text size" button, shown as "Aa", in the top bar</action>
+    <action>Verify that a menu lists "Small", "Default" and "Large"</action>
+    <action>Tap "Large"</action>
+    <action>Verify that the menu has closed</action>
+    <action>Verify that the body text is larger than before</action>
+    <action>Tap the "Save for later" button in the top bar</action>
+    <action>Verify that the bookmark in the top bar is now filled in orange</action>
+    <action>Scroll down until "No broker to run" is visible</action>
+    <action>Verify that the orange progress line under the top bar is partly filled</action>
+    <action>Verify that the numbered items "1. Claim", "2. Work" and "3. Delete" follow the bullet items</action>
+    <action>Scroll down to the end of the article</action>
+    <action>Verify that the orange progress line under the top bar spans the full width</action>
+    <action>Verify that "Open in browser" is shown after the last paragraph</action>
+    <action>Tap "Next article" in the bottom bar</action>
+    <action>Verify that the reader shows a different article, starting from its feed name and title at the top</action>
+    <action>Verify that the body text is still the larger size</action>
+    <action>Tap "Mark unread" in the bottom bar</action>
+    <action>Verify that the Today list is shown again</action>
+    <action>Tap the article titled "Slow software, fast trains"</action>
+    <action>Verify that "Signal Weekly" is shown above the title</action>
+    <action>Verify that the line under the title is only a date, with no author</action>
+    <action>Verify that the text "This feed only includes a link to the article." is shown</action>
+    <action>Tap the "Back" button in the top bar</action>
+    <action>Verify that the Today list is shown again</action>
+    <action>Tap the article titled "Slow software, fast trains"</action>
+    <action>Tap "Open in browser"</action>
+    <action>Verify that a browser opens</action>
+  </actions>
+</journey>

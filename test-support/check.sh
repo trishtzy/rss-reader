@@ -8,9 +8,12 @@ export ANDROID_SERIAL FIXTURE_PORT="${FIXTURE_PORT:-3210}"
 
 node --test test-support/*.test.mjs
 # Start the fixture server unless one is already running on this port.
-if ! curl -fs "http://127.0.0.1:$FIXTURE_PORT/health" >/dev/null; then
+health() { curl -fs -m 3 "http://127.0.0.1:$FIXTURE_PORT/health" >/dev/null; }
+if ! health; then
   node test-support/fixture-server.mjs &
-  trap "kill $!" EXIT
+  trap "kill $! 2>/dev/null" EXIT
+  sleep 1
+  health || { echo "The fixture server can't use port $FIXTURE_PORT. Set FIXTURE_PORT to a free one." >&2; exit 1; }
 fi
 adb reverse tcp:3210 "tcp:$FIXTURE_PORT"
 adb shell input keyevent KEYCODE_WAKEUP

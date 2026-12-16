@@ -157,7 +157,8 @@ class OpmlPickers(val import: () -> Unit, val export: () -> Unit)
 @Composable
 fun rememberOpmlPickers(vm: AppViewModel): OpmlPickers {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importOpml(it) } }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+    // Android has no type for .opml. With any other type, a second export is named "feeds.opml (1)" and loses its extension.
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         uri?.let { vm.exportOpml(it) }
     }
     // Any file may be picked: an .opml file rarely reports a type of its own.

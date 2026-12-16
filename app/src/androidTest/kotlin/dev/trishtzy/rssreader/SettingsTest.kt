@@ -131,6 +131,7 @@ class SettingsTest : ReaderTest() {
         compose.onNodeWithText("Export to OPML").performClick()
         waitForText("Feeds exported")
         assertEquals("feeds.opml", pickers.single().getStringExtra(Intent.EXTRA_TITLE))
+        assertEquals("application/octet-stream", pickers.single().type)
         assertEquals(repository.library.value.feeds.map { it.url }, Opml.parse(file.readBytes()).map { it.url })
     }
 

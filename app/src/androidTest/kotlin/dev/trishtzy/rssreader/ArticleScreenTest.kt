@@ -188,6 +188,7 @@ class ArticleScreenTest : ReaderTest() {
         waitForText("This feed only includes a link to the article.")
         // No author, so the date stands alone.
         compose.onNodeWithText(longDate(article(LINK_ONLY).publishedAt)).assertIsDisplayed()
+        assertTrue("There is nothing to read, so no reading time", gone("1 min read"))
         interceptActivities()
         compose.onNodeWithText("Open in browser").assertIsDisplayed().performClick()
         waitUntil { started.isNotEmpty() }

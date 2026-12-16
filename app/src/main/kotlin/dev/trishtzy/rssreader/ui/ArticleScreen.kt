@@ -117,7 +117,8 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
                     FeedIcon(feed)
                     Text(feed.title, Modifier.weight(1f, fill = false), style = sans(13, 500, Palette.Strong, 1.3), maxLines = 1)
                 }
-                blocks?.let {
+                // A link-only article has nothing to time.
+                blocks?.takeIf { it.isNotEmpty() }?.let {
                     if (feed != null) Text("·", Modifier.clearAndSetSemantics {}, style = sans(13, color = Palette.Muted, line = 1.3))
                     Text("${readMinutes(ArticleBody.words(it))} min read", style = sans(13, color = Palette.Muted, line = 1.3), maxLines = 1)
                 }

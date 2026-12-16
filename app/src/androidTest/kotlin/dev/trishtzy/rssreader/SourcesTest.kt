@@ -152,6 +152,7 @@ class SourcesTest : ReaderTest() {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Refresh all").performClick()
         waitForDescription("10 unread")
+        waitForText("All feeds refreshed")
         compose.onNodeWithText("Low Tech Notes").assert(hasContentDescription("4 unread"))
     }
 

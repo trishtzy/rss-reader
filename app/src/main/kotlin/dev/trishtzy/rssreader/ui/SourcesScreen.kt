@@ -69,7 +69,7 @@ fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
             // Refreshing or exporting nothing would do nothing, so those wait for the first feed.
             Menu(
                 open, { open = false },
-                ("Refresh all" to vm::refresh).takeIf { library.feeds.isNotEmpty() },
+                ("Refresh all" to { vm.refresh("All feeds refreshed") }).takeIf { library.feeds.isNotEmpty() },
                 "Import from OPML" to pickers.import,
                 ("Export to OPML" to pickers.export).takeIf { library.feeds.isNotEmpty() },
             )

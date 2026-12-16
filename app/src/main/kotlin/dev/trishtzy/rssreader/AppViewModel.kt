@@ -103,13 +103,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         state.update { if (it.tab != Tab.Today) it.copy(tab = Tab.Today) else it.copy(folder = null, feedId = null) }
     }
 
-    fun refresh() {
+    /** Failures are always reported. [done] is shown when every feed was reached, for callers with no other sign of it. */
+    fun refresh(done: String? = null) {
         if (state.value.refreshing || library.value.feeds.isEmpty()) return
         state.update { it.copy(refreshing = true) }
         viewModelScope.launch {
             val failed = repository.refresh()
             val message = when (failed) {
-                0 -> null
+                0 -> done
                 library.value.feeds.size -> "Couldn't refresh. Check your connection."
                 1 -> "1 feed couldn't be refreshed"
                 else -> "$failed feeds couldn't be refreshed"

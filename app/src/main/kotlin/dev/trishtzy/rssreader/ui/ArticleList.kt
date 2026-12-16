@@ -87,7 +87,7 @@ fun ArticleList(
         }
     }
     // Refreshing does nothing without feeds, which would leave the indicator hanging.
-    if (library.feeds.isEmpty()) list() else PullToRefreshBox(ui.refreshing, vm::refresh, Modifier.fillMaxSize()) { list() }
+    if (library.feeds.isEmpty()) list() else PullToRefreshBox(ui.refreshing, { vm.refresh() }, Modifier.fillMaxSize()) { list() }
 }
 
 /** One article as Today, Saved and search list it. */

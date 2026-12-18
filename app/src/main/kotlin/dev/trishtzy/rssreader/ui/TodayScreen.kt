@@ -55,7 +55,7 @@ fun TodayScreen(vm: AppViewModel) {
         Column {
             val bottom = if (library.feeds.isEmpty()) 16 else 4
             ScreenHeader(feed?.title ?: "Today", countLabel(unread.size, "No unread articles", "unread"), bottom) {
-                IconAction(Icons.Search, "Search", enabled = library.articles.isNotEmpty(), onClick = vm::showSearch)
+                IconAction(Icons.Search, "Search", enabled = library.everyArticle.isNotEmpty(), onClick = vm::showSearch)
                 IconAction(Icons.MarkAllRead, "Mark all as read", enabled = unread.isNotEmpty()) {
                     vm.setRead(unread, true)
                     scope.launch {

@@ -17,7 +17,16 @@ data class Library(
     val feeds: List<Feed> = emptyList(),
     val articles: List<Article> = emptyList(),
     val loaded: Boolean = false,
-)
+    /** Feeds no longer subscribed to that saved articles came from. Not shown in Sources or refreshed. */
+    val keptFeeds: List<Feed> = emptyList(),
+    /** Saved articles from [keptFeeds]. They appear in Saved and in search, never in Today. */
+    val keptArticles: List<Article> = emptyList(),
+) {
+    /** Every stored article, newest first, including saved ones from feeds since unsubscribed. */
+    val everyArticle: List<Article>
+        get() = if (keptArticles.isEmpty()) articles else (articles + keptArticles).sortedByDescending { it.publishedAt }
+    val everyFeed: List<Feed> get() = feeds + keptFeeds
+}
 
 /** How a feed answered when asked to connect without encryption. */
 enum class Connection { Secure, Insecure, Failed }
@@ -107,7 +116,10 @@ class Repository(private val store: Store, private val http: Http) {
 
     private suspend fun <T> change(block: () -> T): T = withContext(Dispatchers.IO) {
         val result = block()
-        synchronized(store) { state.value = Library(store.folders(), store.feeds(), store.articles(), loaded = true) }
+        synchronized(store) { state.value = Library(
+                store.folders(), store.feeds(), store.articles(), loaded = true,
+                keptFeeds = store.feeds(removed = true), keptArticles = store.articles(removed = true),
+            ) }
         result
     }
 }

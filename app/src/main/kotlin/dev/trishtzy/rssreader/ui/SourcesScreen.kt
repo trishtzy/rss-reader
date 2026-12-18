@@ -177,7 +177,7 @@ private fun FeedRow(feed: Feed, unread: Int, folders: List<String>, vm: AppViewM
     if (step == FeedStep.Unsubscribe) ReaderDialog(
         "Unsubscribe from ${feed.title}?", onDismiss = close, confirm = "Unsubscribe", onConfirm = { vm.unsubscribe(feed); close() },
     ) {
-        Text("This deletes its articles from this device, including the ones you saved.", style = sans(14, color = Palette.Strong, line = 1.45))
+        Text("This deletes its articles from this device. Articles you saved are kept.", style = sans(14, color = Palette.Strong, line = 1.45))
     }
 }
 

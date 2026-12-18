@@ -32,7 +32,7 @@
     <action>Long-press "Field Guide"</action>
     <action>Tap "Unsubscribe"</action>
     <action>Verify that a dialog asks "Unsubscribe from Field Guide?"</action>
-    <action>Verify that the dialog warns that the feed's articles are deleted, including saved ones</action>
+    <action>Verify that the dialog says the feed's articles are deleted and that saved articles are kept</action>
     <action>Tap "Cancel"</action>
     <action>Verify that "Field Guide" is still listed</action>
     <action>Long-press "Field Guide"</action>

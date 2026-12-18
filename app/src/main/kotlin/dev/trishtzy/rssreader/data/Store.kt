@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 class FeedState(val id: Long, val url: String, val etag: String?, val lastModified: String?)
 
 /** Everything the app keeps, in one SQLite file. Every call blocks, so use it off the main thread. */
-class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(context, name, null, 1) {
+class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(context, name, null, 2) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -20,7 +20,7 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
             """CREATE TABLE feeds (
                 id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, site_url TEXT NOT NULL, title TEXT NOT NULL,
                 folder TEXT NOT NULL REFERENCES folders(name), tint INTEGER NOT NULL,
-                etag TEXT, last_modified TEXT, failed INTEGER NOT NULL DEFAULT 0)""",
+                etag TEXT, last_modified TEXT, failed INTEGER NOT NULL DEFAULT 0, removed INTEGER NOT NULL DEFAULT 0)""",
         )
         db.execSQL(
             """CREATE TABLE articles (
@@ -34,23 +34,30 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
         listOf("Tech", "Design", "Culture").forEach { addFolder(db, it) }
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // An unsubscribed feed stays as a hidden row while saved articles still belong to it.
+        if (oldVersion < 2) db.execSQL("ALTER TABLE feeds ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
+    }
 
     fun folders(): List<String> =
         readableDatabase.rawQuery("SELECT name FROM folders ORDER BY position", null).all { getString(0) }
 
-    fun feeds(): List<Feed> = readableDatabase.rawQuery(
-        "SELECT id, url, site_url, title, folder, tint, failed FROM feeds ORDER BY id", null,
+    /** The subscribed feeds, or with [removed] the unsubscribed ones that saved articles still belong to. */
+    fun feeds(removed: Boolean = false): List<Feed> = readableDatabase.rawQuery(
+        "SELECT id, url, site_url, title, folder, tint, failed FROM feeds WHERE removed = ? ORDER BY id", arrayOf(flag(removed)),
     ).all {
         Feed(getLong(0), getString(1), getString(2), getString(3), getString(4), getInt(5), getInt(6) == 1)
     }
 
-    fun feedStates(): List<FeedState> = readableDatabase.rawQuery("SELECT id, url, etag, last_modified FROM feeds", null)
-        .all { FeedState(getLong(0), getString(1), getString(2), getString(3)) }
+    fun feedStates(): List<FeedState> =
+        readableDatabase.rawQuery("SELECT id, url, etag, last_modified FROM feeds WHERE removed = 0", null)
+            .all { FeedState(getLong(0), getString(1), getString(2), getString(3)) }
 
-    fun articles(): List<Article> = readableDatabase.rawQuery(
+    /** The articles of subscribed feeds, or with [removed] the saved ones kept from unsubscribed feeds. */
+    fun articles(removed: Boolean = false): List<Article> = readableDatabase.rawQuery(
         """SELECT id, feed_id, title, link, author, excerpt, published_at, read, saved
-           FROM articles ORDER BY published_at DESC, id""", null,
+           FROM articles WHERE feed_id IN (SELECT id FROM feeds WHERE removed = ?)
+           ORDER BY published_at DESC, id""", arrayOf(flag(removed)),
     ).all {
         Article(
             getLong(0), getLong(1), getString(2), getString(3), getString(4), getString(5), getLong(6),
@@ -72,6 +79,14 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
     /** Returns the new feed's id, or null when already subscribed. */
     fun addFeed(url: String, siteUrl: String, title: String, folder: String): Long? = transaction {
         addFolder(this, folder)
+        // Subscribing again to a feed that saved articles were kept from brings it back, with those articles.
+        val kept = rawQuery("SELECT id FROM feeds WHERE url = ? AND removed = 1", arrayOf(url)).all { getLong(0) }.firstOrNull()
+        if (kept != null) {
+            update("feeds", ContentValues().apply {
+                put("removed", 0); put("site_url", siteUrl); put("title", title); put("folder", folder)
+            }, "id = ?", arrayOf("$kept"))
+            return@transaction kept
+        }
         val count = rawQuery("SELECT COALESCE(MAX(id), 0) FROM feeds", null).all { getInt(0) }.first()
         insertWithOnConflict("feeds", null, ContentValues().apply {
             put("url", url); put("site_url", siteUrl); put("title", title); put("folder", folder); put("tint", count)
@@ -88,18 +103,28 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
         "feeds", ContentValues().apply { put("url", url) }, "id = ?", arrayOf("$id"), SQLiteDatabase.CONFLICT_IGNORE,
     ) == 1
 
-    fun removeFeed(id: Long) {
-        writableDatabase.delete("feeds", "id = ?", arrayOf("$id"))
+    /** Deletes the feed and its articles, except saved ones: those stay, with enough of the feed to show where they came from. */
+    fun removeFeed(id: Long) = transaction {
+        delete("articles", "feed_id = ? AND saved = 0", arrayOf("$id"))
+        update("feeds", ContentValues().apply { put("removed", 1); put("failed", 0); putNull("etag"); putNull("last_modified") }, "id = ?", arrayOf("$id"))
+        dropEmptyRemovedFeeds()
     }
 
-    /** Adds new articles and updates the text of known ones, leaving read and saved state alone. */
+    private fun SQLiteDatabase.dropEmptyRemovedFeeds() =
+        execSQL("DELETE FROM feeds WHERE removed = 1 AND id NOT IN (SELECT feed_id FROM articles)")
+
+    /**
+     * Adds new articles and updates the text of known ones, leaving read and saved state alone.
+     * A saved article keeps the text it had when it was saved, whatever the feed says later.
+     */
     fun saveArticles(feedId: Long, feed: ParsedFeed, etag: String?, lastModified: String?, now: Long) = transaction {
         feed.items.forEachIndexed { index, item ->
             val values = ContentValues().apply {
                 put("title", item.title); put("link", item.link); put("author", item.author)
                 put("excerpt", item.excerpt); put("html", item.html)
             }
-            val known = update("articles", values, "feed_id = ? AND guid = ?", arrayOf("$feedId", item.guid))
+            val known = update("articles", values, "feed_id = ? AND guid = ? AND saved = 0", arrayOf("$feedId", item.guid))
+            // A saved article is not updated, and the insert below leaves it alone.
             if (known == 0) {
                 values.put("feed_id", feedId)
                 values.put("guid", item.guid)
@@ -128,8 +153,16 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
         ids.forEach { execSQL("UPDATE articles SET read = ? WHERE id = ?", arrayOf<Any>(if (read) 1 else 0, it)) }
     }
 
-    fun setSaved(id: Long, saved: Boolean) =
-        writableDatabase.execSQL("UPDATE articles SET saved = ? WHERE id = ?", arrayOf<Any>(if (saved) 1 else 0, id))
+    /** An article kept only because it was saved, from a feed since unsubscribed, is deleted when unsaved. */
+    fun setSaved(id: Long, saved: Boolean) = transaction {
+        execSQL("UPDATE articles SET saved = ? WHERE id = ?", arrayOf<Any>(if (saved) 1 else 0, id))
+        if (!saved) {
+            execSQL("DELETE FROM articles WHERE id = ? AND feed_id IN (SELECT id FROM feeds WHERE removed = 1)", arrayOf<Any>(id))
+            dropEmptyRemovedFeeds()
+        }
+    }
+
+    private fun flag(value: Boolean) = if (value) "1" else "0"
 
     private fun <T> transaction(block: SQLiteDatabase.() -> T): T {
         val db = writableDatabase

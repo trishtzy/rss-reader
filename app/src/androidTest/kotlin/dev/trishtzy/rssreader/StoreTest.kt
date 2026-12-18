@@ -34,15 +34,31 @@ class StoreTest : ReaderTest() {
         store.setRead(listOf(a.id), true)
         store.setSaved(a.id, true)
 
+        store.setSaved(a.id, false)
+
         store.saveArticles(id, feed(listOf(item("a", now - 2000, "a, corrected"), item("b", now - 1000), item("c", now))), null, null, now)
 
         val after = store.articles()
         assertEquals(listOf("c", "b", "a, corrected"), after.map { it.title })
-        assertEquals(a.copy(title = "a, corrected", read = true, saved = true), after.last())
+        assertEquals(a.copy(title = "a, corrected", read = true), after.last())
         assertTrue(after.dropLast(1).none { it.read || it.saved })
     }
 
-    @Test fun unsubscribingRemovesArticles() {
+    @Test fun aSavedArticleKeepsTheTextItHadWhenSaved() {
+        val id = subscribe()
+        store.saveArticles(id, feed(listOf(item("a", now - 2000), item("b", now - 1000))), null, null, now)
+        val a = store.articles().first { it.title == "a" }
+        store.setSaved(a.id, true)
+
+        val rewritten = item("a", now - 2000, "a, rewritten").copy(html = "<p>Retracted</p>")
+        store.saveArticles(id, feed(listOf(rewritten, item("b", now - 1000, "b, corrected"))), null, null, now)
+
+        assertEquals(listOf("b, corrected", "a"), store.articles().map { it.title })
+        assertEquals(a.copy(saved = true), store.articles().last())
+        assertEquals("<p>a</p>", store.html(a.id))
+    }
+
+    @Test fun unsubscribingRemovesArticlesExceptSavedOnes() {
         val id = subscribe()
         val other = store.addFeed("https://example.com/other.xml", "", "Other", "Design")!!
         store.saveArticles(id, feed(listOf(item("a", now), item("b", now))), null, null, now)
@@ -50,9 +66,82 @@ class StoreTest : ReaderTest() {
         store.setSaved(store.articles().first { it.title == "a" }.id, true)
 
         store.removeFeed(id)
+        store.removeFeed(other)
 
-        assertEquals(listOf("kept"), store.articles().map { it.title })
-        assertEquals(listOf("Other"), store.feeds().map { it.title })
+        // Only the saved article is left, with the feed it came from, and neither counts as subscribed.
+        assertEquals(emptyList<String>(), store.articles().map { it.title })
+        assertEquals(emptyList<String>(), store.feeds().map { it.title })
+        assertEquals(emptyList<Long>(), store.feedStates().map { it.id })
+        assertEquals(listOf("a"), store.articles(removed = true).map { it.title })
+        assertEquals(listOf("Example"), store.feeds(removed = true).map { it.title })
+        assertEquals("<p>a</p>", store.html(store.articles(removed = true).single().id))
+    }
+
+    @Test fun unsavingAnArticleFromAnUnsubscribedFeedDeletesIt() {
+        val id = subscribe()
+        store.saveArticles(id, feed(listOf(item("a", now), item("b", now - 1))), null, null, now)
+        val (a, b) = store.articles()
+        store.setSaved(a.id, true)
+        store.setSaved(b.id, true)
+        store.removeFeed(id)
+
+        store.setSaved(a.id, false)
+        assertEquals(listOf("b"), store.articles(removed = true).map { it.title })
+        assertEquals(1, store.feeds(removed = true).size)
+        store.setSaved(b.id, false)
+        assertEquals(0, store.articles(removed = true).size)
+        assertEquals(0, store.feeds(removed = true).size)
+    }
+
+    @Test fun subscribingAgainBringsTheFeedBackWithItsSavedArticles() {
+        val id = subscribe()
+        store.saveArticles(id, feed(listOf(item("a", now), item("b", now - 1))), null, null, now)
+        val a = store.articles().first()
+        store.setSaved(a.id, true)
+        store.removeFeed(id)
+
+        assertEquals(id, store.addFeed("https://example.com/feed.xml", "https://example.com", "Example", "Design"))
+        store.saveArticles(id, feed(listOf(item("a", now, "a, rewritten"), item("b", now - 1))), null, null, now)
+
+        assertEquals("Design", store.feeds().single().folder)
+        assertEquals(listOf("a", "b"), store.articles().map { it.title })
+        assertTrue(store.articles().first().saved)
+        assertEquals(0, store.feeds(removed = true).size)
+    }
+
+    @Test fun aDatabaseFromTheFirstReleaseIsUpgraded() {
+        app.deleteDatabase(NAMED)
+        // The tables as version 0.1 created them.
+        app.openOrCreateDatabase(NAMED, 0, null).use { db ->
+            db.execSQL("CREATE TABLE folders (name TEXT PRIMARY KEY, position INTEGER NOT NULL)")
+            db.execSQL(
+                """CREATE TABLE feeds (
+                    id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, site_url TEXT NOT NULL, title TEXT NOT NULL,
+                    folder TEXT NOT NULL REFERENCES folders(name), tint INTEGER NOT NULL,
+                    etag TEXT, last_modified TEXT, failed INTEGER NOT NULL DEFAULT 0)""",
+            )
+            db.execSQL(
+                """CREATE TABLE articles (
+                    id INTEGER PRIMARY KEY, feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+                    guid TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL, author TEXT NOT NULL,
+                    excerpt TEXT NOT NULL, html TEXT NOT NULL, published_at INTEGER NOT NULL,
+                    read INTEGER NOT NULL DEFAULT 0, saved INTEGER NOT NULL DEFAULT 0,
+                    UNIQUE (feed_id, guid))""",
+            )
+            db.execSQL("INSERT INTO folders VALUES ('Tech', 1)")
+            db.execSQL("INSERT INTO feeds (id, url, site_url, title, folder, tint) VALUES (1, 'https://example.com/feed.xml', '', 'Example', 'Tech', 0)")
+            db.execSQL("INSERT INTO articles (feed_id, guid, title, link, author, excerpt, html, published_at, saved) VALUES (1, 'a', 'a', '', '', '', '<p>a</p>', 5, 1)")
+            db.version = 1
+        }
+        val upgraded = Store(app, NAMED)
+        try {
+            assertEquals(listOf("Example"), upgraded.feeds().map { it.title })
+            assertEquals(listOf("a"), upgraded.articles().map { it.title })
+            upgraded.removeFeed(1)
+            assertEquals(listOf("a"), upgraded.articles(removed = true).map { it.title })
+        } finally {
+            upgraded.close()
+        }
     }
 
     @Test fun pruningNeverDropsSavedArticles() {

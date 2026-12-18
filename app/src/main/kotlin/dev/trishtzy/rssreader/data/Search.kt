@@ -17,8 +17,8 @@ fun fold(text: String): String =
 class SearchIndex(library: Library) {
     private class Entry(val article: Article, val title: String, val rest: String)
 
-    private val entries = library.feeds.associate { it.id to fold(it.title) }.let { feeds ->
-        library.articles.map {
+    private val entries = library.everyFeed.associate { it.id to fold(it.title) }.let { feeds ->
+        library.everyArticle.map {
             Entry(it, fold(it.title), fold("${it.excerpt}\n${it.author}") + "\n" + feeds[it.feedId].orEmpty())
         }
     }

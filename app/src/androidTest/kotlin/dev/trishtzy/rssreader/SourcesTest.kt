@@ -122,15 +122,16 @@ class SourcesTest : ReaderTest() {
         compose.onNodeWithText("Move to folder").assertDoesNotExist()
     }
 
-    @Test fun unsubscribingAsksFirstAndDeletesSavedArticles() {
+    @Test fun unsubscribingAsksFirstAndKeepsSavedArticles() {
         openSources()
         val id = feed("Field Guide").id
-        runBlocking { repository.setSaved(library.articles.first { it.feedId == id }.id, true) }
+        val saved = library.articles.first { it.feedId == id }
+        runBlocking { repository.setSaved(saved.id, true) }
 
         longPress("Field Guide")
         compose.onNodeWithText("Unsubscribe").performClick()
         compose.onNodeWithText("Unsubscribe from Field Guide?").assertIsDisplayed()
-        compose.onNodeWithText("saved", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Articles you saved are kept", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Unsubscribe from Field Guide?").assertDoesNotExist()
         assertEquals(7, library.feeds.size)
@@ -142,6 +143,15 @@ class SourcesTest : ReaderTest() {
         waitForText("Unsubscribed from Field Guide")
         compose.onNodeWithText("Field Guide").assertDoesNotExist()
         assertFalse(library.articles.any { it.feedId == id })
+        assertFalse(library.feeds.any { it.id == id })
+
+        // The saved article is still there to read, and says where it came from.
+        openTab("saved")
+        waitForText(saved.title)
+        compose.onNodeWithText("1 article").assertIsDisplayed()
+        compose.onNodeWithText("Field Guide").assertIsDisplayed()
+        compose.onNodeWithText(saved.title).performClick()
+        waitForDescription("Remove from saved")
     }
 
     @Test fun refreshAllFetchesNewArticles() {

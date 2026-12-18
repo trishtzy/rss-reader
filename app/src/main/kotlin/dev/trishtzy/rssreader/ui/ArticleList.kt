@@ -68,7 +68,7 @@ fun ArticleList(
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
-    val feeds = remember(library.feeds) { library.feeds.associateBy { it.id } }
+    val feeds = remember(library.feeds, library.keptFeeds) { library.everyFeed.associateBy { it.id } }
     val now = remember(articles) { System.currentTimeMillis() }
     val list = @Composable {
         LazyColumn(Modifier.fillMaxSize().testTag("articles"), state) {

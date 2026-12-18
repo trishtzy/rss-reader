@@ -69,13 +69,13 @@ import kotlinx.coroutines.withContext
 fun ArticleScreen(vm: AppViewModel, articleId: Long) {
     val library by vm.library.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val article = library.articles.firstOrNull { it.id == articleId }
+    val article = library.articles.firstOrNull { it.id == articleId } ?: library.keptArticles.firstOrNull { it.id == articleId }
     if (article == null) {
-        // Its feed was removed, or a refresh dropped it.
+        // Its feed was removed, a refresh dropped it, or it was only kept while saved.
         LaunchedEffect(articleId) { vm.closeOverlay() }
         return
     }
-    val feed = library.feeds.firstOrNull { it.id == article.feedId }
+    val feed = library.everyFeed.firstOrNull { it.id == article.feedId }
     // A new key per article, so Next article starts at the top with nothing left over.
     key(articleId) { Reader(vm, article, feed, hasNext = vm.nextArticle(ui, library) != null) }
 }

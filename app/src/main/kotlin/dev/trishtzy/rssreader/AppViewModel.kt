@@ -78,7 +78,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Where Next article leads from the open one, or null on the last article. */
     fun nextArticle(ui: UiState, library: Library): Long? {
         val reader = ui.overlay as? Overlay.Reader ?: return null
-        return nextInQueue(ui.queue, reader.articleId, library.articles.mapTo(HashSet()) { it.id })
+        return nextInQueue(ui.queue, reader.articleId, library.everyArticle.mapTo(HashSet()) { it.id })
     }
 
     fun openNextArticle() {

@@ -9,7 +9,7 @@ import dev.trishtzy.rssreader.AppViewModel
 @Composable
 fun SavedScreen(vm: AppViewModel) {
     val library by vm.library.collectAsStateWithLifecycle()
-    val saved = remember(library.articles) { library.articles.filter { it.saved } }
+    val saved = remember(library.articles, library.keptArticles) { library.everyArticle.filter { it.saved } }
     ScreenHeader("Saved", countLabel(saved.size, "No saved articles", "article", "articles"), bottom = 16)
     Hairline()
     ArticleList(vm, saved) {

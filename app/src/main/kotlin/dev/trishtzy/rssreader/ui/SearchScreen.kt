@@ -57,7 +57,7 @@ fun SearchScreen(vm: AppViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val state = ui.search ?: return
     val library by vm.library.collectAsStateWithLifecycle()
-    val feeds = remember(library.feeds) { library.feeds.associateBy { it.id } }
+    val feeds = remember(library.feeds, library.keptFeeds) { library.everyFeed.associateBy { it.id } }
     val now = remember(state.results) { System.currentTimeMillis() }
     val query = state.query.trim()
 

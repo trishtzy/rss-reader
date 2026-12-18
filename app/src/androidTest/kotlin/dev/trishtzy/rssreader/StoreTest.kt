@@ -137,8 +137,13 @@ class StoreTest : ReaderTest() {
         try {
             assertEquals(listOf("Example"), upgraded.feeds().map { it.title })
             assertEquals(listOf("a"), upgraded.articles().map { it.title })
+            upgraded.setFullCopy(upgraded.articles().single().id, "<p>The whole page</p>")
+            upgraded.setArchiveUrl(upgraded.articles().single().id, "https://web.archive.org/web/2026/a")
             upgraded.removeFeed(1)
-            assertEquals(listOf("a"), upgraded.articles(removed = true).map { it.title })
+            val kept = upgraded.articles(removed = true).single()
+            assertEquals(listOf("a", "https://web.archive.org/web/2026/a"), listOf(kept.title, kept.archiveUrl))
+            assertTrue(kept.fullCopy)
+            assertEquals("<p>The whole page</p>", upgraded.html(kept.id))
         } finally {
             upgraded.close()
         }

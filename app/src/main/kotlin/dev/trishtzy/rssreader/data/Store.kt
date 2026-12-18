@@ -28,6 +28,7 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
                 guid TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL, author TEXT NOT NULL,
                 excerpt TEXT NOT NULL, html TEXT NOT NULL, published_at INTEGER NOT NULL,
                 read INTEGER NOT NULL DEFAULT 0, saved INTEGER NOT NULL DEFAULT 0,
+                page_html TEXT, archive_url TEXT,
                 UNIQUE (feed_id, guid))""",
         )
         db.execSQL("CREATE INDEX articles_by_date ON articles (published_at DESC)")
@@ -36,7 +37,12 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // An unsubscribed feed stays as a hidden row while saved articles still belong to it.
-        if (oldVersion < 2) db.execSQL("ALTER TABLE feeds ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
+        // A saved article may hold a copy of its own page and the address of a public snapshot.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE feeds ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE articles ADD COLUMN page_html TEXT")
+            db.execSQL("ALTER TABLE articles ADD COLUMN archive_url TEXT")
+        }
     }
 
     fun folders(): List<String> =
@@ -55,19 +61,34 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
 
     /** The articles of subscribed feeds, or with [removed] the saved ones kept from unsubscribed feeds. */
     fun articles(removed: Boolean = false): List<Article> = readableDatabase.rawQuery(
-        """SELECT id, feed_id, title, link, author, excerpt, published_at, read, saved
+        """SELECT id, feed_id, title, link, author, excerpt, published_at, read, saved, page_html IS NOT NULL, archive_url
            FROM articles WHERE feed_id IN (SELECT id FROM feeds WHERE removed = ?)
            ORDER BY published_at DESC, id""", arrayOf(flag(removed)),
     ).all {
         Article(
             getLong(0), getLong(1), getString(2), getString(3), getString(4), getString(5), getLong(6),
-            getInt(7) == 1, getInt(8) == 1,
+            getInt(7) == 1, getInt(8) == 1, getInt(9) == 1, getString(10),
         )
     }
 
+    /** What the reader shows: the copy of the article's own page when one is stored, else what the feed sent. */
     fun html(articleId: Long): String =
+        readableDatabase.rawQuery("SELECT COALESCE(page_html, html) FROM articles WHERE id = ?", arrayOf("$articleId"))
+            .all { getString(0) }.firstOrNull().orEmpty()
+
+    /** What the feed sent, whether or not a copy of the page is stored. */
+    fun feedHtml(articleId: Long): String =
         readableDatabase.rawQuery("SELECT html FROM articles WHERE id = ?", arrayOf("$articleId"))
             .all { getString(0) }.firstOrNull().orEmpty()
+
+    /** Only a saved article keeps these, so one unsaved in the meantime is left alone. */
+    fun setFullCopy(articleId: Long, html: String) = writableDatabase.execSQL(
+        "UPDATE articles SET page_html = ? WHERE id = ? AND saved = 1", arrayOf<Any>(html, articleId),
+    )
+
+    fun setArchiveUrl(articleId: Long, url: String) = writableDatabase.execSQL(
+        "UPDATE articles SET archive_url = ? WHERE id = ? AND saved = 1", arrayOf<Any>(url, articleId),
+    )
 
     fun addFolder(name: String) = addFolder(writableDatabase, name)
 
@@ -157,6 +178,8 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
     fun setSaved(id: Long, saved: Boolean) = transaction {
         execSQL("UPDATE articles SET saved = ? WHERE id = ?", arrayOf<Any>(if (saved) 1 else 0, id))
         if (!saved) {
+            // The copies belong to the saved state. Without it the article is the feed's again.
+            execSQL("UPDATE articles SET page_html = NULL, archive_url = NULL WHERE id = ?", arrayOf<Any>(id))
             execSQL("DELETE FROM articles WHERE id = ? AND feed_id IN (SELECT id FROM feeds WHERE removed = 1)", arrayOf<Any>(id))
             dropEmptyRemovedFeeds()
         }

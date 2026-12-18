@@ -30,7 +30,21 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import dev.trishtzy.rssreader.AppViewModel
+import dev.trishtzy.rssreader.Archiving
 import dev.trishtzy.rssreader.BuildConfig
 import dev.trishtzy.rssreader.TextSize
 
@@ -38,6 +52,7 @@ import dev.trishtzy.rssreader.TextSize
 fun SettingsScreen(vm: AppViewModel) {
     val library by vm.library.collectAsStateWithLifecycle()
     val textSize by vm.preferences.textSize.collectAsStateWithLifecycle()
+    val archive by vm.preferences.archive.collectAsStateWithLifecycle()
     val pickers = rememberOpmlPickers(vm)
     // Kept here so Settings is where it was left when the licences close.
     val scroll = rememberScrollState()
@@ -75,12 +90,53 @@ fun SettingsScreen(vm: AppViewModel) {
             SettingRow("Export to OPML", Modifier.clickable(role = Role.Button, onClick = pickers.export), "Save your feeds to a file")
         }
 
+        GroupHeading("Saved articles")
+        ArchiveSettings(vm, archive)
+
         GroupHeading("About")
         SettingRow("Version", Modifier.semantics(mergeDescendants = true) {}) {
             Text(BuildConfig.VERSION_NAME, style = sans(14, 500, Palette.Strong))
         }
         SettingRow("Open source licences", Modifier.clickable(role = Role.Button) { licences = true }) {
             Icon(Icons.Forward, null, Modifier.size(18.dp), Palette.Muted)
+        }
+    }
+}
+
+/** Publishing is off until switched on here, because it sends the address of each saved article to archive.org. */
+@Composable
+private fun ArchiveSettings(vm: AppViewModel, archive: Archiving) {
+    val context = LocalContext.current
+    val set = vm.preferences::setArchive
+    SettingRow(
+        "Publish to archive.org",
+        Modifier.toggleable(archive.publish, role = Role.Switch) { set(archive.copy(publish = it)) },
+        "Saving an article also asks the Wayback Machine for a public snapshot of it",
+    ) {
+        Switch(
+            archive.publish, null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Palette.White, checkedTrackColor = Palette.Accent,
+                uncheckedThumbColor = Palette.Ring, uncheckedTrackColor = Palette.Track, uncheckedBorderColor = Palette.Ring,
+            ),
+        )
+    }
+    if (!archive.publish) return
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "archive.org only accepts this from an account. Sign in there, then copy your two keys from archive.org/account/s3.php.",
+            style = sans(13, color = Palette.Muted, line = 1.45),
+        )
+        val keyboard = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Password, ImeAction.Done)
+        Field(archive.access, { set(archive.copy(access = it)) }, "archive.org access key", "Access key", keyboard)
+        Field(archive.secret, { set(archive.copy(secret = it)) }, "archive.org secret key", "Secret key", keyboard, visual = PasswordVisualTransformation())
+        Text(
+            if (archive.keys == null) "Nothing is published until both keys are filled in." else "Articles you save from now on are published.",
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = sans(13, 500, Palette.Strong, 1.45),
+        )
+        PillButton("Get your keys", height = 44, size = 14, icon = Icons.OpenExternal) {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://archive.org/account/s3.php"))) }
+                .onFailure { vm.showMessage("Couldn't open this link") }
         }
     }
 }

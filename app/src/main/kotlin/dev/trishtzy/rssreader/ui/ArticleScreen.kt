@@ -85,9 +85,11 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
     val context = LocalContext.current
     val textSize by vm.preferences.textSize.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
-    val body by produceState<Pair<List<Block>, List<Span>>?>(null) {
+    // Saving may swap in a fuller copy and store the pictures, so the body is read again when that changes.
+    val body by produceState<Pair<List<Block>, List<Span>>?>(null, article.saved, article.fullCopy) {
         value = withContext(Dispatchers.Default) {
             val parsed = ArticleBody.parse(vm.repository.html(article.id), article.link.ifEmpty { feed?.siteUrl.orEmpty() })
+                .map { block -> if (block is Block.Image) block.copy(url = vm.repository.savedImage(article.id, block.url) ?: block.url) else block }
             readerBlocks(parsed, article.title, article.excerpt) to readerLinks(parsed, article.title, article.link)
         }
     }
@@ -127,6 +129,7 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(article.title, Modifier.semantics { heading() }, style = serif(32, 600, line = 1.15, spacing = -0.01))
                     Text(byline(article.author, article.publishedAt), style = sans(14, color = Palette.Muted))
+                    if (article.fullCopy) Text("Full article saved on this device", style = sans(13, color = Palette.Muted, line = 1.3))
                     Hairline()
                     blocks?.let {
                         if (it.isEmpty()) Text("This feed only includes a link to the article.", style = sans(15, color = Palette.Muted, line = 1.5))
@@ -134,7 +137,7 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
                     }
                 }
             }
-            if (blocks != null && (isWebLink(article.link) || links.isNotEmpty())) Column {
+            if (blocks != null && (isWebLink(article.link) || links.isNotEmpty() || article.archiveUrl != null)) Column {
                 when {
                     !isWebLink(article.link) -> Unit
                     // With nothing to read here, the browser is the main action.
@@ -143,6 +146,7 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
                 }
                 // What a link-only feed sent instead of a body, such as the discussion on Hacker News.
                 links.forEach { link -> TextLink(link.text) { open(link.link.orEmpty()) } }
+                article.archiveUrl?.let { TextLink("View on archive.org") { open(it) } }
             }
         }
         Column(Modifier.background(Palette.Bar)) {

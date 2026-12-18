@@ -53,8 +53,9 @@ curl -X POST 'http://127.0.0.1:3210/__scenario?name=offline'
 
 - Feeds refresh when the app opens, when you pull down on a list, and from Refresh all in Sources. There is no background refresh and there are no notifications.
 - The app connects over HTTPS. For a site that has none, it asks before reading that one feed without encryption, and marks the feed as not secure.
-- Each feed keeps at least its 200 newest articles, and older ones are removed. Saved articles are always kept.
-- The app shows what the feed contains. If a feed only carries a summary or a link, the rest opens in your browser.
+- Each feed keeps at least its 200 newest articles, and older ones are removed. Saved articles are always kept, also after you unsubscribe from their feed.
+- The app shows what the feed contains. If a feed only carries a summary or a link, the rest opens in your browser. Saving an article fetches its page and keeps the full text and pictures on the device, when the page has more than the feed. How well the text is found varies by site.
+- Publishing saved articles to archive.org is off by default and needs your archive.org account keys. A copy is only made while the app stays open after saving.
 
 ## Licences
 

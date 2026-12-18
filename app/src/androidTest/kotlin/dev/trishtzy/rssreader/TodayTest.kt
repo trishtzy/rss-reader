@@ -80,6 +80,39 @@ class TodayTest : ReaderTest() {
         compose.onNodeWithText("Why plain text keeps outliving every app").assertIsDisplayed()
     }
 
+    @Test fun theChosenFolderIsStillChosenTheNextTimeTheAppOpens() {
+        launchWithFixtures()
+        compose.onNodeWithTag("chip_Design").performClick()
+        waitForText("3 unread")
+
+        scenario!!.close()
+        launch()
+        waitForText("3 unread")
+        compose.onNodeWithTag("chip_Design").assertIsSelected()
+        compose.onNodeWithText("Why plain text keeps outliving every app").assertDoesNotExist()
+
+        // Choosing All is remembered too.
+        compose.onNodeWithTag("chip_All").performClick()
+        waitForText("9 unread")
+        scenario!!.close()
+        launch()
+        waitForText("9 unread")
+        compose.onNodeWithTag("chip_All").assertIsSelected()
+    }
+
+    @Test fun aRememberedFolderThatLostItsFeedsGivesWayToAll() {
+        launchWithFixtures()
+        compose.onNodeWithTag("chip_Design").performClick()
+        waitForText("3 unread")
+        scenario!!.close()
+        runBlocking { repository.library.value.feeds.filter { it.folder == "Design" }.forEach { repository.removeFeed(it.id) } }
+
+        launch()
+        waitForText("6 unread")
+        compose.onNodeWithTag("chip_All").assertIsSelected()
+        compose.onNodeWithTag("chip_Design").assertDoesNotExist()
+    }
+
     @Test fun markAllAsReadCoversOnlyTheFilterAndCanBeUndone() {
         launchWithFixtures()
         compose.onNodeWithTag("chip_Tech").performClick()

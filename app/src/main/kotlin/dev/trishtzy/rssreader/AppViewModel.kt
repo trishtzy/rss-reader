@@ -9,7 +9,9 @@ import dev.trishtzy.rssreader.data.Connection
 import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.Library
 import dev.trishtzy.rssreader.data.Opml
+import dev.trishtzy.rssreader.data.Published
 import dev.trishtzy.rssreader.data.Repository
+import dev.trishtzy.rssreader.data.Snapshot
 import dev.trishtzy.rssreader.ui.SearchState
 import dev.trishtzy.rssreader.ui.Tab
 import kotlinx.coroutines.CancellationException
@@ -47,25 +49,34 @@ data class UiState(
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     val repository: Repository = (application as ReaderApp).repository!!
     val library: StateFlow<Library> = repository.library
-    private val state = MutableStateFlow(UiState())
-    val ui: StateFlow<UiState> = state
     val preferences = ReaderPreferences(application)
+    private val state = MutableStateFlow(UiState(folder = preferences.todayFolder))
+    val ui: StateFlow<UiState> = state
 
     init {
         viewModelScope.launch {
             repository.load()
+            // The remembered folder may have lost its last feed since the app was open.
+            if (state.value.folder !in library.value.feeds.map { it.folder }) showFolder(null, tab = state.value.tab)
             refresh()
         }
     }
 
-    fun selectTab(tab: Tab) = state.update {
+    fun selectTab(tab: Tab) {
         // Tapping Today again clears the filter.
-        if (tab == it.tab && tab == Tab.Today) it.copy(folder = null, feedId = null) else it.copy(tab = tab)
+        if (tab == state.value.tab && tab == Tab.Today) showFolder(null) else state.update { it.copy(tab = tab) }
     }
 
-    /** Null shows every folder. */
-    fun showFolder(folder: String?) = state.update { it.copy(tab = Tab.Today, folder = folder, feedId = null) }
-    fun showFeed(feedId: Long) = state.update { it.copy(tab = Tab.Today, folder = null, feedId = feedId) }
+    /** Null shows every folder. The choice is remembered for the next time the app opens. */
+    fun showFolder(folder: String?, tab: Tab = Tab.Today) {
+        preferences.todayFolder = folder
+        state.update { it.copy(tab = tab, folder = folder, feedId = null) }
+    }
+
+    fun showFeed(feedId: Long) {
+        preferences.todayFolder = null
+        state.update { it.copy(tab = Tab.Today, folder = null, feedId = feedId) }
+    }
     fun showAddFeed() = state.update { it.copy(overlay = Overlay.AddFeed) }
     /** Always starts a new, empty search. */
     fun showSearch() = state.update { it.copy(overlay = Overlay.Search, search = SearchState()) }
@@ -101,7 +112,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun back() {
         if (state.value.overlay != null) return closeOverlay()
-        state.update { if (it.tab != Tab.Today) it.copy(tab = Tab.Today) else it.copy(folder = null, feedId = null) }
+        if (state.value.tab != Tab.Today) state.update { it.copy(tab = Tab.Today) } else showFolder(null)
     }
 
     /** Failures are always reported. [done] is shown when every feed was reached, for callers with no other sign of it. */
@@ -121,7 +132,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setRead(ids: List<Long>, read: Boolean) = launch { repository.setRead(ids, read) }
-    fun setSaved(article: Article, saved: Boolean) = launch { repository.setSaved(article.id, saved) }
+    /** Saving also copies the article and its pictures onto the device, and publishes it when that is switched on. */
+    fun setSaved(article: Article, saved: Boolean) = launch {
+        repository.setSaved(article.id, saved)
+        if (!saved) return@launch
+        val keys = preferences.archive.value.keys
+        if (keys != null) showMessage("Publishing to archive.org…")
+        savedMessage(repository.snapshot(article.id, keys))?.let(::showMessage)
+    }
 
     fun moveFeed(id: Long, folder: String) = launch { repository.moveFeed(id, folder) }
 
@@ -191,6 +209,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val MAX_OPML = 5 * 1024 * 1024
     }
+}
+
+/** What to say once a saved article has been copied. Nothing when it went as anyone would expect. */
+fun savedMessage(snapshot: Snapshot): String? = when (snapshot.archive) {
+    Published.New -> "Published to archive.org"
+    Published.Existing -> "Couldn't publish, so linked to an older archive.org copy"
+    Published.Failed -> "Couldn't publish to archive.org"
+    null -> null
 }
 
 /** What to say after an import, given how many feeds the file lists and how many were new. */

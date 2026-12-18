@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.trishtzy.rssreader.AppViewModel
 import dev.trishtzy.rssreader.data.Feed
@@ -173,13 +174,14 @@ fun rememberOpmlPickers(vm: AppViewModel): OpmlPickers {
 fun Field(
     value: String, onChange: (String) -> Unit, label: String, placeholder: String, options: KeyboardOptions,
     modifier: Modifier = Modifier, actions: KeyboardActions = KeyboardActions.Default, trailing: (@Composable () -> Unit)? = null,
+    visual: VisualTransformation = VisualTransformation.None,
 ) {
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value, onChange,
         modifier.fillMaxWidth().height(52.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
         textStyle = sans(16), singleLine = true, keyboardOptions = options, keyboardActions = actions,
-        cursorBrush = SolidColor(Palette.Accent),
+        cursorBrush = SolidColor(Palette.Accent), visualTransformation = visual,
     ) { text ->
         Row(
             Modifier.fillMaxSize()

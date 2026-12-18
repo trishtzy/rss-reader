@@ -22,6 +22,10 @@ data class Article(
     val publishedAt: Long,
     val read: Boolean,
     val saved: Boolean,
+    /** Whether a copy of the full article from its own page is stored, in place of what the feed sent. */
+    val fullCopy: Boolean = false,
+    /** The public snapshot of the article on archive.org, when there is one. */
+    val archiveUrl: String? = null,
 )
 
 data class ParsedFeed(val title: String, val siteUrl: String, val items: List<ParsedItem>)

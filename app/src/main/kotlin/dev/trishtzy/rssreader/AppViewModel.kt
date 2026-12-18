@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.trishtzy.rssreader.data.Article
+import dev.trishtzy.rssreader.data.Connection
 import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.Library
 import dev.trishtzy.rssreader.data.Opml
@@ -123,6 +124,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setSaved(article: Article, saved: Boolean) = launch { repository.setSaved(article.id, saved) }
 
     fun moveFeed(id: Long, folder: String) = launch { repository.moveFeed(id, folder) }
+
+    /** Call only once the person has agreed to an unencrypted connection for this feed. */
+    fun connectInsecurely(feed: Feed) = launch {
+        showMessage(
+            when (repository.connectInsecurely(feed.id)) {
+                Connection.Insecure -> "Connected to ${feed.title}"
+                Connection.Secure -> "${feed.title} connected securely after all"
+                Connection.Failed -> "Couldn't reach ${feed.title}. Try again later."
+            },
+        )
+    }
 
     fun unsubscribe(feed: Feed) = launch {
         repository.removeFeed(feed.id)

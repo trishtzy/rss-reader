@@ -18,13 +18,16 @@ class HttpResult(
 )
 
 fun interface Http {
-    /** Blocking. Throws [IOException] when there is no usable answer. */
+    /**
+     * Blocking. Throws [IOException] when there is no usable answer.
+     * An `http://` address is fetched without encryption, so only pass one the person agreed to.
+     */
     fun get(url: String, etag: String?, lastModified: String?): HttpResult
 }
 
 class UrlConnectionHttp : Http {
     override fun get(url: String, etag: String?, lastModified: String?): HttpResult {
-        var address = secure(url)
+        var address = url
         repeat(MAX_REDIRECTS) {
             val connection = URL(address).openConnection() as? HttpURLConnection
                 ?: throw IOException("Only web addresses are supported")
@@ -42,7 +45,7 @@ class UrlConnectionHttp : Http {
                 val status = connection.responseCode
                 val location = connection.getHeaderField("Location")
                 if (status in setOf(301, 302, 303, 307, 308) && location != null) {
-                    address = secure(resolve(address, location))
+                    address = redirectTarget(url, address, location)
                     return@repeat
                 }
                 return HttpResult(
@@ -84,12 +87,33 @@ class UrlConnectionHttp : Http {
     }
 }
 
-/** The app only talks HTTPS. Loopback is exempt for the test fixture; release builds still block it. */
+/**
+ * The app talks HTTPS unless the person agreed to an unencrypted connection for one feed.
+ * Loopback never leaves the device, so it is exempt for the test fixture.
+ */
 fun secure(url: String): String {
     if (!url.startsWith("http://", ignoreCase = true)) return url
     val host = runCatching { URI(url).host }.getOrNull()
     return if (host == "127.0.0.1") url else "https://" + url.substring("http://".length)
 }
+
+/** Where a redirect leads. One from a secure request stays secure; a request that never was may lead anywhere. */
+internal fun redirectTarget(requested: String, from: String, location: String): String =
+    resolve(from, location).let { if (isInsecure(requested)) it else secure(it) }
+
+/** Whether fetching [url] would send it over the network without encryption. */
+fun isInsecure(url: String): Boolean = secure(url) != url
+
+/** The same address without encryption. Storing a feed under it records that the person agreed. */
+fun insecure(url: String): String =
+    if (url.startsWith("https://", ignoreCase = true)) "http://" + url.substring("https://".length) else url
+
+/**
+ * Whether a failure means the site may only answer without encryption: it has no working certificate,
+ * or nothing listens for secure connections. Being offline or slow says nothing about the site.
+ */
+fun refusesSecureConnection(e: Throwable): Boolean = e is javax.net.ssl.SSLException ||
+    (e is java.net.ConnectException && e.message.orEmpty().contains("refused", ignoreCase = true))
 
 /** Turns what someone types, such as "example.com", into an address. Null when it can't be one yet. */
 fun normalizeInput(input: String): String? {

@@ -83,6 +83,11 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
         execSQL("UPDATE feeds SET folder = ? WHERE id = ?", arrayOf<Any>(folder, id))
     }
 
+    /** Returns false when another feed already has this address. */
+    fun setUrl(id: Long, url: String): Boolean = writableDatabase.updateWithOnConflict(
+        "feeds", ContentValues().apply { put("url", url) }, "id = ?", arrayOf("$id"), SQLiteDatabase.CONFLICT_IGNORE,
+    ) == 1
+
     fun removeFeed(id: Long) {
         writableDatabase.delete("feeds", "id = ?", arrayOf("$id"))
     }

@@ -22,6 +22,7 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddFeedViewModelTest {
@@ -175,6 +176,39 @@ class AddFeedViewModelTest {
         assertEquals("All 7 feeds are already in your sources", importMessage(7, 0))
         assertEquals("1 feed added", importMessage(7, 1))
         assertEquals("7 feeds added", importMessage(7, 7))
+    }
+
+    @Test fun offersAnInsecureConnectionWhenTheSecureOneIsRefused() {
+        answer = { if (it.startsWith("https://")) throw SSLHandshakeException("handshake failed") else listOf(candidate(it)) }
+        model.setText("http://old.example/feed")
+        pass(600)
+        assertEquals(Lookup.Failed("Couldn't connect securely to that site.", "http://old.example/feed"), model.state.lookup)
+        // Nothing is fetched without encryption until the person agrees.
+        assertEquals(listOf("https://old.example/feed"), asked)
+
+        model.connectInsecurely()
+        pass(0)
+        assertEquals(listOf("https://old.example/feed", "http://old.example/feed"), asked)
+        assertEquals("http://old.example/feed", model.state.candidate?.url)
+    }
+
+    @Test fun doesNotOfferAnInsecureConnectionWhenOffline() {
+        answer = { throw UnknownHostException("Unable to resolve host") }
+        model.setText("old.example")
+        pass(600)
+        assertNull((model.state.lookup as Lookup.Failed).insecureUrl)
+        model.connectInsecurely()
+        pass(0)
+        assertEquals(listOf("https://old.example"), asked)
+    }
+
+    @Test fun anInsecureFailureOffersNothingFurther() {
+        answer = { throw SSLHandshakeException("handshake failed") }
+        model.setText("old.example")
+        pass(600)
+        model.connectInsecurely()
+        pass(0)
+        assertNull((model.state.lookup as Lookup.Failed).insecureUrl)
     }
 
     @Test fun explainsConnectionErrorsInItsOwnWords() {

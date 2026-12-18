@@ -19,6 +19,9 @@ data class Library(
     val loaded: Boolean = false,
 )
 
+/** How a feed answered when asked to connect without encryption. */
+enum class Connection { Secure, Insecure, Failed }
+
 class Repository(private val store: Store, private val http: Http) {
     private val state = MutableStateFlow(Library())
     val library: StateFlow<Library> = state
@@ -47,6 +50,21 @@ class Repository(private val store: Store, private val http: Http) {
         return added
     }
 
+    /**
+     * Call once the person agreed to read this feed without encryption. The secure address is tried
+     * first, because a feed fails for many reasons, and only a site that refuses it is switched over.
+     */
+    suspend fun connectInsecurely(feedId: Long): Connection = change {
+        val feed = store.feedStates().firstOrNull { it.id == feedId } ?: return@change Connection.Failed
+        val refused = fetch(FeedState(feed.id, feed.url, null, null)).fold({ return@change Connection.Secure }, { it })
+        if (!refusesSecureConnection(refused)) return@change Connection.Failed
+        val url = insecure(feed.url)
+        val reached = fetch(FeedState(feed.id, url, null, null)).getOrElse { return@change Connection.Failed }
+        // A redirect to a secure address is better than what was agreed to.
+        if (isInsecure(reached)) store.setUrl(feed.id, url).let { Connection.Insecure }
+        else store.setUrl(feed.id, reached).let { Connection.Secure }
+    }
+
     fun exportOpml(): String = Opml.write(state.value.feeds)
 
     /** Refreshes every feed and returns how many could not be reached. */
@@ -59,7 +77,11 @@ class Repository(private val store: Store, private val http: Http) {
         results.count { !it }
     }
 
-    private fun refreshFeed(feed: FeedState): Boolean = try {
+    // One broken feed must not stop the others. Sources shows which one failed.
+    private fun refreshFeed(feed: FeedState): Boolean = fetch(feed).onFailure { store.setFailed(feed.id, true) }.isSuccess
+
+    /** Saves what the feed has now and returns the address that answered. A failure changes nothing. */
+    private fun fetch(feed: FeedState): Result<String> = try {
         val result = http.get(feed.url, feed.etag, feed.lastModified)
         when (result.status) {
             200 -> store.saveArticles(
@@ -69,13 +91,11 @@ class Repository(private val store: Store, private val http: Http) {
             304 -> store.setFailed(feed.id, false)
             else -> throw IOException("HTTP ${result.status}")
         }
-        true
+        Result.success(result.url)
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) {
-        // One broken feed must not stop the others. Sources shows which one failed.
-        store.setFailed(feed.id, true)
-        false
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     suspend fun html(articleId: Long): String = withContext(Dispatchers.IO) { store.html(articleId) }

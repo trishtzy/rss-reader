@@ -18,7 +18,9 @@ class Discovery(private val http: Http) {
             val type = link.attr("type").lowercase()
             link.attr("rel").lowercase().split(' ').contains("alternate") &&
                 (type.contains("rss") || type.contains("atom"))
-        }.map { it.absUrl("href") }.filter { it.isNotEmpty() }.distinct().take(MAX_CANDIDATES)
+        }.map { it.absUrl("href") }.filter { it.isNotEmpty() }
+            // A secure page's feeds are fetched securely, whatever its links say.
+            .map { if (isInsecure(url)) it else secure(it) }.distinct().take(MAX_CANDIDATES)
 
         val found = advertised.mapNotNull(::load)
         if (found.isNotEmpty()) return found.distinctBy { it.url }

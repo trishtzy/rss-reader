@@ -52,7 +52,7 @@ curl -X POST 'http://127.0.0.1:3210/__scenario?name=offline'
 ## Limits
 
 - Feeds refresh when the app opens, when you pull down on a list, and from Refresh all in Sources. There is no background refresh and there are no notifications.
-- The app only connects over HTTPS.
+- The app connects over HTTPS. For a site that has none, it asks before reading that one feed without encryption, and marks the feed as not secure.
 - Each feed keeps at least its 200 newest articles, and older ones are removed. Saved articles are always kept.
 - The app shows what the feed contains. If a feed only carries a summary or a link, the rest opens in your browser.
 

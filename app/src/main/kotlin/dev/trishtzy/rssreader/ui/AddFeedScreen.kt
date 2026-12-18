@@ -61,6 +61,8 @@ import dev.trishtzy.rssreader.AppViewModel
 import dev.trishtzy.rssreader.Lookup
 import dev.trishtzy.rssreader.data.FeedCandidate
 import dev.trishtzy.rssreader.data.cadence
+import dev.trishtzy.rssreader.data.hostOf
+import dev.trishtzy.rssreader.data.isInsecure
 import dev.trishtzy.rssreader.foundHeading
 
 @Composable
@@ -75,6 +77,7 @@ fun AddFeedScreen(vm: AppViewModel) {
     // The colour the feed will get once subscribed.
     val tint = (library.feeds.maxOfOrNull { it.id } ?: 0).toInt()
     var naming by rememberSaveable { mutableStateOf(false) }
+    var confirmingInsecure by rememberSaveable { mutableStateOf(false) }
     val pickers = rememberOpmlPickers(vm)
 
     // The bottom bar is hidden here, so this screen keeps clear of the system bar and the keyboard itself.
@@ -109,7 +112,12 @@ fun AddFeedScreen(vm: AppViewModel) {
                     )
                     is Lookup.Failed -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(lookup.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = sans(14, 500, Palette.Strong))
-                        PillButton("Try again", height = 44, size = 14, onClick = model::retry)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PillButton("Try again", height = 44, size = 14, onClick = model::retry)
+                            if (lookup.insecureUrl != null) {
+                                PillButton("Connect without encryption", height = 44, size = 14) { confirmingInsecure = true }
+                            }
+                        }
                     }
                     is Lookup.Found -> Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -170,6 +178,12 @@ fun AddFeedScreen(vm: AppViewModel) {
         }
     }
 
+    val insecureUrl = (state.lookup as? Lookup.Failed)?.insecureUrl
+    if (confirmingInsecure && insecureUrl != null) InsecureDialog(hostOf(insecureUrl), refused = true, { confirmingInsecure = false }) {
+        confirmingInsecure = false
+        model.connectInsecurely()
+    }
+
     if (naming) {
         var name by rememberSaveable { mutableStateOf("") }
         val focus = remember { FocusRequester() }
@@ -201,6 +215,7 @@ private fun ResultCard(candidate: FeedCandidate, selected: Boolean, tint: Int, o
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(candidate.feed.title, style = sans(16, 500, line = 1.3))
             Text(cadence(candidate.feed), style = sans(13, color = Palette.Muted, line = 1.3))
+            if (isInsecure(candidate.url)) Text(NOT_SECURE, style = sans(13, 500, Palette.AccentText, 1.3))
         }
         RadioRing(selected)
     }

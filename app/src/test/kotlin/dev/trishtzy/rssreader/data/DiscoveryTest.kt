@@ -1,6 +1,8 @@
 package dev.trishtzy.rssreader.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.concurrent.TimeUnit
@@ -29,6 +31,43 @@ class DiscoveryTest {
     @Test fun triesCommonPathsWhenNothingIsAdvertised() {
         val pages = mapOf("https://a.example/" to "<html></html>", "https://a.example/rss.xml" to rss("Hidden"))
         assertEquals("https://a.example/rss.xml", find("https://a.example/", pages).single().url)
+    }
+
+    @Test fun aSecurePageNeverLeadsToAnInsecureFeed() {
+        val page = "<html><head><link rel='alternate' type='application/rss+xml' href='http://a.example/all'></head></html>"
+        val pages = mapOf("https://a.example/" to page, "https://a.example/all" to rss("Secure"), "http://a.example/all" to rss("Open"))
+        assertEquals("https://a.example/all", find("https://a.example/", pages).single().url)
+    }
+
+    @Test fun anAgreedInsecurePageMayLeadToAnInsecureFeed() {
+        val page = "<html><head><link rel='alternate' type='application/rss+xml' href='/all'></head></html>"
+        val pages = mapOf("http://a.example/" to page, "http://a.example/all" to rss("Open"))
+        assertEquals("http://a.example/all", find("http://a.example/", pages).single().url)
+    }
+
+    @Test fun onlyAnInsecureRequestMayBeRedirectedToAnInsecureAddress() {
+        assertEquals("https://b.example/feed", redirectTarget("https://a.example/", "https://a.example/", "http://b.example/feed"))
+        assertEquals("http://b.example/feed", redirectTarget("http://a.example/", "http://a.example/", "http://b.example/feed"))
+        assertEquals("https://a.example/feed", redirectTarget("http://a.example/", "http://a.example/", "https://a.example/feed"))
+    }
+
+    @Test fun knowsWhichAddressesAreInsecure() {
+        assertTrue(isInsecure("http://a.example/feed"))
+        assertFalse(isInsecure("https://a.example/feed"))
+        // The fixture server never leaves the device.
+        assertFalse(isInsecure("http://127.0.0.1:3210/feed"))
+        assertEquals("http://a.example/feed", insecure("https://a.example/feed"))
+        assertEquals("http://a.example/feed", insecure("http://a.example/feed"))
+    }
+
+    @Test fun offersAnInsecureConnectionOnlyWhenTheSecureOneIsRefused() {
+        assertTrue(refusesSecureConnection(javax.net.ssl.SSLHandshakeException("handshake failed")))
+        assertTrue(refusesSecureConnection(java.net.ConnectException("failed to connect to a.example (port 443): ECONNREFUSED (Connection refused)")))
+        assertFalse(refusesSecureConnection(java.net.ConnectException("connect failed: ENETUNREACH (Network is unreachable)")))
+        // Being offline or on a slow network says nothing about the site.
+        assertFalse(refusesSecureConnection(java.net.UnknownHostException("no address")))
+        assertFalse(refusesSecureConnection(java.net.SocketTimeoutException("timeout")))
+        assertFalse(refusesSecureConnection(java.io.IOException("The site answered with an error (404)")))
     }
 
     @Test fun normalizesTypedAddresses() {

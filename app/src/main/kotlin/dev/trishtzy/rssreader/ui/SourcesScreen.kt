@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.trishtzy.rssreader.AppViewModel
 import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.hostOf
+import dev.trishtzy.rssreader.data.isInsecure
 
 /** "7 feeds in 3 folders". Only folders that hold a feed count, to match the list below. */
 fun sourcesSummary(feeds: Int, folders: Int) = when (feeds) {
@@ -118,7 +119,7 @@ private fun SourceRow(modifier: Modifier, content: @Composable androidx.compose.
     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically, content = content,
 )
 
-private enum class FeedStep { Menu, Move, Unsubscribe }
+private enum class FeedStep { Menu, Move, Unsubscribe, Insecure }
 
 @Composable
 private fun FeedRow(feed: Feed, unread: Int, folders: List<String>, vm: AppViewModel) = Box {
@@ -133,8 +134,8 @@ private fun FeedRow(feed: Feed, unread: Int, folders: List<String>, vm: AppViewM
             Text(feed.title, style = sans(16, 500, line = 1.3), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (feed.failed) Text("Couldn't refresh", style = sans(13, color = Palette.AccentText, line = 1.3))
             else Text(
-                hostOf(feed.siteUrl.ifEmpty { feed.url }), style = sans(13, color = Palette.Muted, line = 1.3),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                hostOf(feed.siteUrl.ifEmpty { feed.url }).let { if (isInsecure(feed.url)) "$NOT_SECURE · $it" else it },
+                style = sans(13, color = Palette.Muted, line = 1.3), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Box(
@@ -151,8 +152,12 @@ private fun FeedRow(feed: Feed, unread: Int, folders: List<String>, vm: AppViewM
 
     Menu(
         step == FeedStep.Menu, close,
-        "Move to folder" to { step = FeedStep.Move }, "Unsubscribe" to { step = FeedStep.Unsubscribe },
+        "Move to folder" to { step = FeedStep.Move },
+        // A feed that fails may be on a site without HTTPS. Whether that is so is only known by trying again.
+        ("Connect without encryption" to { step = FeedStep.Insecure }).takeIf { feed.failed && !isInsecure(feed.url) },
+        "Unsubscribe" to { step = FeedStep.Unsubscribe },
     )
+    if (step == FeedStep.Insecure) InsecureDialog(hostOf(feed.url), refused = false, close) { vm.connectInsecurely(feed); close() }
     if (step == FeedStep.Move) ReaderDialog("Move to folder", onDismiss = close) {
         Column(Modifier.selectableGroup()) {
             folders.forEach { folder ->
@@ -174,6 +179,20 @@ private fun FeedRow(feed: Feed, unread: Int, folders: List<String>, vm: AppViewM
     ) {
         Text("This deletes its articles from this device, including the ones you saved.", style = sans(14, color = Palette.Strong, line = 1.45))
     }
+}
+
+internal const val NOT_SECURE = "Not secure"
+
+/** Asks before anything is fetched without encryption. [refused] says whether the site is known to have turned a secure connection down. */
+@Composable
+internal fun InsecureDialog(host: String, refused: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) = ReaderDialog(
+    "Connect without encryption?", onDismiss, confirm = "Connect anyway", onConfirm = onConfirm,
+) {
+    Text(
+        if (refused) "$host doesn't offer a secure connection. Anyone on the same network could see or change what you read from it."
+        else "$host may not offer a secure connection. If it doesn't, anyone on the same network could see or change what you read from it.",
+        style = sans(14, color = Palette.Strong, line = 1.45),
+    )
 }
 
 /** A dropdown of plain actions. Null entries are left out. */

@@ -6,7 +6,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.trishtzy.rssreader.data.FeedCandidate
+import dev.trishtzy.rssreader.data.insecure
+import dev.trishtzy.rssreader.data.isInsecure
 import dev.trishtzy.rssreader.data.normalizeInput
+import dev.trishtzy.rssreader.data.refusesSecureConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,6 +18,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 sealed interface Lookup {
     /** Nothing typed that could be an address yet. */
@@ -22,7 +26,8 @@ sealed interface Lookup {
     data object Searching : Lookup
     /** An empty list means the address answered but has no feed. */
     data class Found(val feeds: List<FeedCandidate>) : Lookup
-    data class Failed(val message: String) : Lookup
+    /** [insecureUrl] is set when the site may answer without encryption. Using it needs the person's agreement. */
+    data class Failed(val message: String, val insecureUrl: String? = null) : Lookup
 }
 
 data class AddFeedState(
@@ -58,9 +63,15 @@ class AddFeedViewModel(
 
     fun retry() = find(0)
 
-    private fun find(wait: Long) {
+    /** Looks again without encryption. Call only once the person has agreed. */
+    fun connectInsecurely() {
+        val url = (state.lookup as? Lookup.Failed)?.insecureUrl ?: return
+        find(0, url)
+    }
+
+    private fun find(wait: Long, address: String? = null) {
         lookup?.cancel()
-        val url = normalizeInput(state.text) ?: return
+        val url = address ?: normalizeInput(state.text) ?: return
         lookup = viewModelScope.launch {
             delay(wait)
             state = state.copy(lookup = Lookup.Searching)
@@ -69,7 +80,7 @@ class AddFeedViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Lookup.Failed(connectionError(e))
+                Lookup.Failed(connectionError(e), insecure(url).takeIf { refusesSecureConnection(e) && !isInsecure(url) })
             }
             // The text may have changed while a lookup that can't be interrupted was finishing.
             ensureActive()
@@ -135,6 +146,7 @@ fun foundHeading(count: Int) = when (count) {
 fun connectionError(e: Exception): String = when (e) {
     is UnknownHostException -> "Couldn't find that site. Check the address and your connection."
     is SocketTimeoutException -> "The site took too long to answer."
+    is SSLException -> "Couldn't connect securely to that site."
     // Discovery's own message for an error status is already written for people.
     is IOException -> e.message?.takeIf { it.startsWith("The site answered") } ?: UNREACHABLE
     else -> UNREACHABLE

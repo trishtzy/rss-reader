@@ -27,7 +27,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +60,17 @@ import dev.trishtzy.rssreader.data.isInsecure
 fun sourcesSummary(feeds: Int, folders: Int) = when (feeds) {
     0 -> "No feeds yet"
     else -> "${grouped(feeds)} ${if (feeds == 1) "feed" else "feeds"} in $folders ${if (folders == 1) "folder" else "folders"}"
+}
+
+/** Why a folder can't take this name, or null when it can. Folders that differ only in case would read the same in the list. */
+fun renameProblem(name: String, current: String, folders: List<String>): String? {
+    val trimmed = name.trim()
+    val other = folders.firstOrNull { it != current && it.equals(trimmed, ignoreCase = true) }
+    return when {
+        trimmed.isEmpty() || trimmed == current -> ""
+        other != null -> "There's already a folder called $other."
+        else -> null
+    }
 }
 
 @Composable
@@ -101,12 +122,7 @@ fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
             Hairline()
         }
         groups.forEach { (folder, feeds) ->
-            item("folder:$folder") {
-                Text(
-                    folder.uppercase(), Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
-                    style = sans(12, 600, Palette.Muted, 1.3, 0.06),
-                )
-            }
+            item("folder:$folder") { FolderHeading(folder, library.folders, vm) }
             items(feeds, { it.id }) { FeedRow(it, unread[it.id] ?: 0, library.folders, vm) }
         }
     }
@@ -117,6 +133,42 @@ private fun SourceRow(modifier: Modifier, content: @Composable androidx.compose.
     modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 20.dp),
     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically, content = content,
 )
+
+private enum class FolderStep { Menu, Rename }
+
+@Composable
+private fun FolderHeading(folder: String, folders: List<String>, vm: AppViewModel) = Box {
+    var step by remember { mutableStateOf<FolderStep?>(null) }
+    val close = { step = null }
+
+    Text(
+        folder.uppercase(),
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClickLabel = "Folder options", onLongClickLabel = "Folder options", onLongClick = { step = FolderStep.Menu }) {
+                step = FolderStep.Menu
+            }
+            .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
+        style = sans(12, 600, Palette.Muted, 1.3, 0.06),
+    )
+    Menu(step == FolderStep.Menu, close, "Rename folder" to { step = FolderStep.Rename })
+    if (step == FolderStep.Rename) {
+        var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(folder, TextRange(0, folder.length))) }
+        val problem = renameProblem(name.text, folder, folders)
+        val focus = remember { FocusRequester() }
+        val rename = { if (problem == null) { vm.renameFolder(folder, name.text.trim()); close() } }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        ReaderDialog("Rename folder", close, "Rename", enabled = problem == null, onConfirm = rename) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(
+                    name, { name = it }, "Folder name", "Folder name",
+                    KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    Modifier.focusRequester(focus), KeyboardActions { rename() },
+                )
+                if (!problem.isNullOrEmpty()) Text(problem, style = sans(13, color = Palette.AccentText, line = 1.3))
+            }
+        }
+    }
+}
 
 private enum class FeedStep { Menu, Move, Unsubscribe, Insecure }
 

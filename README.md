@@ -4,7 +4,7 @@ A quiet RSS and Atom reader. It fetches feeds directly from each site and keeps 
 
 - **Today** lists every article, newest first, with folder filters and Mark all as read.
 - **Saved** keeps articles for later.
-- **Sources** groups your feeds into folders. Add a feed from a site's address, such as `news.ycombinator.com`, and the app finds its feed. Feeds can also be imported and exported as OPML.
+- **Sources** groups your feeds into folders. Tap a folder's name to rename it. Add a feed from a site's address, such as `news.ycombinator.com`, and the app finds its feed. Feeds can also be imported and exported as OPML.
 - **Search** covers every stored article's title, excerpt, author and feed name.
 - The **reader** shows the article text the feed provides, in three text sizes.
 

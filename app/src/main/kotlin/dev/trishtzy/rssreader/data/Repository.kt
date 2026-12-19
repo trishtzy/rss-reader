@@ -317,6 +317,7 @@ class Repository(
     /** The stored copy of one of a saved article's pictures, as an address the reader can load. */
     fun savedImage(articleId: Long, url: String): String? = images?.find(articleId, url)?.toURI()?.toString()
     suspend fun addFolder(name: String) = change { store.addFolder(name) }
+    suspend fun renameFolder(from: String, to: String): Boolean = change { store.renameFolder(from, to) }
     suspend fun moveFeed(id: Long, folder: String) = change { store.moveFeed(id, folder) }
     suspend fun removeFeed(id: Long) = change { store.removeFeed(id) }
 

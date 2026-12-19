@@ -203,6 +203,17 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
         }, SQLiteDatabase.CONFLICT_IGNORE).takeIf { it != -1L }
     }
 
+    /** Keeps the folder's place and its feeds. Returns false, changing nothing, when the new name is taken or the folder is gone. */
+    fun renameFolder(from: String, to: String): Boolean = transaction {
+        val taken = rawQuery("SELECT name FROM folders WHERE name IN (?, ?)", arrayOf(from, to)).all { getString(0) }
+        if (from == to || from !in taken || to in taken) return@transaction false
+        // Feeds refer to their folder by name, so the new name has to exist before they move to it.
+        execSQL("INSERT INTO folders (name, position) SELECT ?, position FROM folders WHERE name = ?", arrayOf(to, from))
+        execSQL("UPDATE feeds SET folder = ? WHERE folder = ?", arrayOf(to, from))
+        execSQL("DELETE FROM folders WHERE name = ?", arrayOf(from))
+        true
+    }
+
     fun moveFeed(id: Long, folder: String) = transaction {
         addFolder(this, folder)
         execSQL("UPDATE feeds SET folder = ? WHERE id = ?", arrayOf<Any>(folder, id))

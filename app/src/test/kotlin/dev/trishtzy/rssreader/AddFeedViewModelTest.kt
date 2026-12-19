@@ -2,6 +2,7 @@ package dev.trishtzy.rssreader
 
 import dev.trishtzy.rssreader.data.FeedCandidate
 import dev.trishtzy.rssreader.data.ParsedFeed
+import dev.trishtzy.rssreader.ui.renameProblem
 import dev.trishtzy.rssreader.ui.sourcesSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -159,6 +160,16 @@ class AddFeedViewModelTest {
         pass(5_000)
         assertEquals(AddFeedState(), model.state)
         assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test fun aFolderCanTakeAnyNameNoOtherFolderHas() {
+        val folders = listOf("Tech", "Design")
+        assertNull(renameProblem(" Reading ", "Tech", folders))
+        // Changing only the case of its own name is allowed.
+        assertNull(renameProblem("TECH", "Tech", folders))
+        assertEquals("", renameProblem("  ", "Tech", folders))
+        assertEquals("", renameProblem("Tech ", "Tech", folders))
+        assertEquals("There's already a folder called Design.", renameProblem("design", "Tech", folders))
     }
 
     @Test fun wordsItsLabels() {

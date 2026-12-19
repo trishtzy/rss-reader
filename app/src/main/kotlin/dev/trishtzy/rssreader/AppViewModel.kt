@@ -166,6 +166,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun moveFeed(id: Long, folder: String) = launch { repository.moveFeed(id, folder) }
 
+    /** Today keeps showing the folder under its new name, now and the next time the app opens. */
+    fun renameFolder(from: String, to: String) = launch {
+        if (!repository.renameFolder(from, to) || state.value.folder != from) return@launch
+        preferences.todayFolder = to
+        state.update { if (it.folder == from) it.copy(folder = to) else it }
+    }
+
     /** Call only once the person has agreed to an unencrypted connection for this feed. */
     fun connectInsecurely(feed: Feed) = launch {
         showMessage(

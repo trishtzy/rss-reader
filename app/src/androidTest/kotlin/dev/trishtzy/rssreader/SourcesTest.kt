@@ -6,17 +6,21 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.trishtzy.rssreader.data.Opml
+import dev.trishtzy.rssreader.ui.Tab
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,6 +124,36 @@ class SourcesTest : ReaderTest() {
         compose.onNodeWithText("Design").performClick()
         compose.waitUntil(10_000) { feed("Kernel Diary").folder == "Design" }
         compose.onNodeWithText("Move to folder").assertDoesNotExist()
+    }
+
+    @Test fun aFolderCanBeRenamed() {
+        openSources()
+        // Today is showing the folder, and should go on showing it under its new name.
+        compose.runOnUiThread { vm().showFolder("Tech", tab = Tab.Sources) }
+        compose.onNodeWithText("TECH").assert(
+            SemanticsMatcher("long press is labelled") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "Folder options" },
+        )
+        compose.onNodeWithText("TECH").performTouchInput { longClick() }
+        compose.onNodeWithText("Rename folder").performClick()
+        compose.onNodeWithContentDescription("Folder name").assertTextEquals("Tech")
+
+        compose.onNodeWithText("Rename").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Folder name").performTextReplacement("design")
+        compose.onNodeWithText("There's already a folder called Design.").assertIsDisplayed()
+        compose.onNodeWithText("Rename").assertIsNotEnabled()
+
+        compose.onNodeWithContentDescription("Folder name").performTextReplacement(" Reading ")
+        compose.onNodeWithText("Rename").performClick()
+        waitForText("READING")
+        compose.onNodeWithText("TECH").assertDoesNotExist()
+        compose.onNodeWithText("7 feeds in 3 folders").assertIsDisplayed()
+        assertEquals(listOf("Reading", "Design", "Culture"), library.folders)
+        assertEquals("Reading", feed("Kernel Diary").folder)
+        compose.waitUntil(10_000) { vm().ui.value.folder == "Reading" }
+        assertEquals("Reading", vm().preferences.todayFolder)
+
+        openTab("today")
+        compose.onNodeWithTag("chip_Reading").assertIsSelected()
     }
 
     @Test fun unsubscribingAsksFirstAndKeepsSavedArticles() {

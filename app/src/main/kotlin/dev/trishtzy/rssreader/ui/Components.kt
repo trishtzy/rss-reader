@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.trishtzy.rssreader.AppViewModel
@@ -176,6 +177,18 @@ fun Field(
     modifier: Modifier = Modifier, actions: KeyboardActions = KeyboardActions.Default, trailing: (@Composable () -> Unit)? = null,
     visual: VisualTransformation = VisualTransformation.None,
 ) {
+    var held by remember { mutableStateOf(TextFieldValue(value)) }
+    val shown = if (held.text == value) held else held.copy(text = value)
+    Field(shown, { held = it; if (it.text != value) onChange(it.text) }, label, placeholder, options, modifier, actions, trailing, visual)
+}
+
+/** The same field for a caller that sets the selection, such as one that opens with its text selected. */
+@Composable
+fun Field(
+    value: TextFieldValue, onChange: (TextFieldValue) -> Unit, label: String, placeholder: String, options: KeyboardOptions,
+    modifier: Modifier = Modifier, actions: KeyboardActions = KeyboardActions.Default, trailing: (@Composable () -> Unit)? = null,
+    visual: VisualTransformation = VisualTransformation.None,
+) {
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value, onChange,
@@ -190,7 +203,7 @@ fun Field(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
-                if (value.isEmpty()) Text(placeholder, style = sans(16, color = Palette.Faint), maxLines = 1)
+                if (value.text.isEmpty()) Text(placeholder, style = sans(16, color = Palette.Faint), maxLines = 1)
                 text()
             }
             trailing?.invoke()

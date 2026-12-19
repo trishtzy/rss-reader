@@ -31,6 +31,30 @@ class StoreTest : ReaderTest() {
         app.deleteDatabase(NAMED)
     }
 
+    @Test fun renamingAFolderKeepsItsPlaceAndItsFeeds() {
+        val id = subscribe()
+        store.addFeed("https://example.com/other.xml", "https://example.com", "Other", "Design")
+        store.saveArticles(id, feed(listOf(item("a", now))), null, null, now)
+        store.setSaved(store.articles().single().id, true)
+
+        assertTrue(store.renameFolder("Tech", "Reading"))
+
+        assertEquals(listOf("Reading", "Design", "Culture"), store.folders())
+        assertEquals(listOf("Reading", "Design"), store.feeds().map { it.folder })
+        assertEquals(listOf("a"), store.articles(Selection.Folder("Reading")).map { it.title })
+
+        // A name that is taken, or a folder that isn't there, changes nothing.
+        assertFalse(store.renameFolder("Reading", "Design"))
+        assertFalse(store.renameFolder("Tech", "Anything"))
+        assertEquals(listOf("Reading", "Design", "Culture"), store.folders())
+        assertTrue(store.renameFolder("Reading", "reading"))
+
+        // A feed since unsubscribed, kept for its saved article, moves with its folder.
+        store.removeFeed(id)
+        assertTrue(store.renameFolder("reading", "Later"))
+        assertEquals("Later", store.feeds(removed = true).single().folder)
+    }
+
     @Test fun refreshingKeepsReadAndSavedState() {
         val id = subscribe()
         store.saveArticles(id, feed(listOf(item("a", now - 2000), item("b", now - 1000))), null, null, now)

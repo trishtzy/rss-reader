@@ -5,7 +5,7 @@
     <action>Verify that the reader shows body text starting with "Every few years"</action>
     <action>Tap the "Back" button in the top bar</action>
     <action>Tap the Settings tab</action>
-    <action>Verify that the screen is titled "Settings" and has the groups "READING", "FEEDS" and "ABOUT"</action>
+    <action>Verify that the screen is titled "Settings" and has the groups "READING", "FEEDS", "SAVED ARTICLES" and "ABOUT"</action>
     <action>Verify that under "Text size" the choices "Small", "Default" and "Large" are listed</action>
     <action>Verify that "Default" is the selected choice</action>
     <action>Tap "Large"</action>
@@ -41,7 +41,7 @@
     <action>Verify that the system file picker offers to save a file named "feeds.opml"</action>
     <action>Tap "SAVE"</action>
     <action>Verify that Settings shows the message "Feeds exported"</action>
-    <action>Verify that the "Version" row shows "0.1.0"</action>
+    <action>Scroll down to the "ABOUT" group and verify that the "Version" row shows the versionName set in app/build.gradle.kts</action>
     <action>Tap "Open source licences"</action>
     <action>Verify that a page titled "Open source licences" is shown</action>
     <action>Verify that "Inter" and "Newsreader" are listed under "SIL OPEN FONT LICENSE 1.1"</action>

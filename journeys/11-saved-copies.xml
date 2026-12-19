@@ -1,0 +1,46 @@
+<journey name="Saved articles keep their own copy">
+  <description>The seven fixture feeds from /feeds.opml are subscribed and refreshed, giving nine articles. Nothing is read or saved. The app is open on the Today tab. Fixture scenario: "normal" at the start; the journey switches it to "offline" part way through, so it needs a fixture server of its own. Publishing to archive.org is off, as it is after a fresh install. The feed of Field Guide sends only a one-sentence summary of "The quiet return of the personal website"; the article's own page, on the fixture server, has the whole text and a picture.</description>
+  <actions>
+    <action>Tap the article "The quiet return of the personal website" from "Field Guide"</action>
+    <action>Verify that the body is the single sentence "Hand-made homepages are back, and this time their owners mean to keep them." followed by "Open in browser"</action>
+    <action>Verify that the text "Full article saved on this device" is not shown</action>
+    <action>Tap the "Save for later" button</action>
+    <action>Verify that the button is now "Remove from saved"</action>
+    <action>Verify that "Full article saved on this device" appears under the line with the author and date</action>
+    <action>Verify that the body now continues with a paragraph starting "For a decade the advice was"</action>
+    <action>Verify that an orange picture is shown between the first sentence and that paragraph</action>
+    <action>Verify that no message about archive.org appeared</action>
+    <action>Scroll down to the end of the article</action>
+    <action>Verify that the heading "A page that stays put" and the sentence "They only have to outlast them." are shown</action>
+    <action>Verify that the words "About" and "written by Sana Okafor", which are the page's menu and footer, are not part of the article</action>
+    <action>Press the system Back button</action>
+    <action>Switch the fixture server to the "offline" scenario</action>
+    <action>Tap the Sources tab</action>
+    <action>Long-press "Field Guide"</action>
+    <action>Tap "Unsubscribe"</action>
+    <action>Verify that the dialog says "This deletes its articles from this device. Articles you saved are kept."</action>
+    <action>Tap "Unsubscribe" in the dialog</action>
+    <action>Verify that the message "Unsubscribed from Field Guide" appears</action>
+    <action>Verify that "Field Guide" is no longer listed and the header says "6 feeds in 3 folders"</action>
+    <action>Tap the Today tab</action>
+    <action>Verify that "The quiet return of the personal website" is not in the list</action>
+    <action>Verify that the "Culture" chip reads "Culture 1"</action>
+    <action>Tap the Saved tab</action>
+    <action>Verify that the line under the title says "1 article"</action>
+    <action>Verify that the list shows "The quiet return of the personal website" from "Field Guide"</action>
+    <action>Close the app and remove it from recent apps</action>
+    <action>Open the app again</action>
+    <action>Tap the Saved tab</action>
+    <action>Tap the article "The quiet return of the personal website"</action>
+    <action>Verify that the bottom bar has no "Next article" button, as this is the only saved article, that "Field Guide" is shown above the title and "Full article saved on this device" under the author and date</action>
+    <action>Verify that the orange picture is shown</action>
+    <action>Scroll down to the end of the article</action>
+    <action>Verify that the sentence "They only have to outlast them." is shown</action>
+    <action>Scroll back up to the top of the article</action>
+    <action>Tap the "Remove from saved" button</action>
+    <action>Verify that the reader closes by itself, because the article is no longer kept, and the Saved screen says "Nothing saved yet"</action>
+    <action>Tap the Sources tab</action>
+    <action>Verify that the header still says "6 feeds in 3 folders" and "Field Guide" is not listed</action>
+    <action>Switch the fixture server back to the "normal" scenario</action>
+  </actions>
+</journey>

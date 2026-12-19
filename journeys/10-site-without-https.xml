@@ -1,0 +1,49 @@
+<journey name="A site without HTTPS">
+  <description>The app is freshly installed with no feeds. The fixture server runs the "normal" scenario, and plain.opml from the fixture server is in the device's Downloads folder. The app treats 127.0.0.1 as safe, so this journey reaches the fixture at 10.0.2.2, the emulator's address for the host computer, which answers only without encryption. Where a step says 3210, use the port the fixture server listens on on the host.</description>
+  <actions>
+    <action>Tap the Sources tab</action>
+    <action>Tap the "Add a feed" button</action>
+    <action>Type http://10.0.2.2:3210/feeds/low-tech-links.xml in the "Website or feed URL" field</action>
+    <action>Verify that "Couldn't connect securely to that site." appears</action>
+    <action>Verify that "Try again" and "Connect without encryption" are offered</action>
+    <action>Verify that no feed is listed and the "Subscribe to Tech" button is disabled</action>
+    <action>Tap "Connect without encryption"</action>
+    <action>Verify that a dialog asks "Connect without encryption?"</action>
+    <action>Verify that the dialog says that 10.0.2.2 doesn't offer a secure connection and that anyone on the same network could see or change what you read from it</action>
+    <action>Tap "Cancel"</action>
+    <action>Verify that no feed is listed and "Connect without encryption" is still offered</action>
+    <action>Tap "Connect without encryption"</action>
+    <action>Tap "Connect anyway"</action>
+    <action>Verify that the heading "Found 1 feed" appears</action>
+    <action>Verify that the card "Low Tech Notes — Links" says "Not secure"</action>
+    <action>Tap "Subscribe to Tech"</action>
+    <action>Verify that the message "Subscribed to Low Tech Notes — Links" appears</action>
+    <action>Verify that Sources lists "Low Tech Notes — Links" under "TECH" with "Not secure · lowtechnotes.blog" under its name</action>
+    <action>Verify that the "Low Tech Notes — Links" row has an unread badge of 2</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Refresh all"</action>
+    <action>Verify that the message "All feeds refreshed" appears</action>
+    <action>Verify that the row does not say "Couldn't refresh"</action>
+    <action>Long-press "Low Tech Notes — Links"</action>
+    <action>Verify that the menu offers "Move to folder" and "Unsubscribe" and does not offer "Connect without encryption"</action>
+    <action>Tap "Unsubscribe"</action>
+    <action>Tap "Unsubscribe" in the dialog</action>
+    <action>Verify that the header says "No feeds yet"</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Import from OPML"</action>
+    <action>In the system file picker, open "Downloads" from "Show roots" if it is not already showing</action>
+    <action>Tap "plain.opml"</action>
+    <action>Verify that the message "1 feed added" appears, soon replaced by "Couldn't refresh. Check your connection."</action>
+    <action>Verify that the "Low Tech Notes — Links" row says "Couldn't refresh" under its name, and does not say "Not secure"</action>
+    <action>Verify that the "All articles" row shows 0</action>
+    <action>Long-press "Low Tech Notes — Links"</action>
+    <action>Verify that the menu offers "Connect without encryption"</action>
+    <action>Tap "Connect without encryption"</action>
+    <action>Verify that a dialog asks "Connect without encryption?" and says that 10.0.2.2 may not offer a secure connection</action>
+    <action>Tap "Connect anyway"</action>
+    <action>Verify that the message "Connected to Low Tech Notes — Links" appears</action>
+    <action>Verify that the row now says "Not secure · lowtechnotes.blog" and has an unread badge of 2</action>
+    <action>Tap the "Low Tech Notes — Links" row</action>
+    <action>Verify that the Today tab is selected, titled with the feed's name, and lists "A text editor in 500 lines" and "The case for small files"</action>
+  </actions>
+</journey>

@@ -1,0 +1,42 @@
+<journey name="A large library">
+  <description>The app is freshly installed with no feeds. The fixture server runs the "normal" scenario, and bulk.opml (120 feeds named "Bulk 1" to "Bulk 120", each with 20 posts) is in the device's Downloads folder. All 120 feeds are in one folder, "Bulk". "Bulk 100" never answers, so a refresh waits about 15 seconds for it, and Bulk 25, 50 and 75 answer after 2 seconds.</description>
+  <actions>
+    <action>Tap the Sources tab</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Import from OPML"</action>
+    <action>In the system file picker, open "Downloads" from "Show roots" if it is not already showing</action>
+    <action>Tap "bulk.opml"</action>
+    <action>Verify that the message "120 feeds added" appears within a few seconds, before the refresh has finished</action>
+    <action>Verify that the line under "Sources" counts feeds as they are refreshed, in the form "Refreshing 119 of 120 feeds", and stays one short of 120 for several seconds while Bulk 100 fails to answer</action>
+    <action>Verify that a thin orange line moves under the header while that count is shown</action>
+    <action>Tap the Today tab</action>
+    <action>Verify that articles titled like "Bulk 7 post 0" are already listed while the thin line under the chips is still moving</action>
+    <action>Tap the Sources tab</action>
+    <action>Wait until the line under "Sources" says "120 feeds in 1 folder"</action>
+    <action>Verify that the thin line under the header is no longer moving</action>
+    <action>Verify that the "All articles" row shows 2,380</action>
+    <action>Scroll down the feed list to "Bulk 99" and "Bulk 100", which come before "Bulk 101" to "Bulk 120"</action>
+    <action>Verify that "Bulk 100" says "Couldn't refresh" and has an unread count of 0</action>
+    <action>Verify that "Bulk 99" shows "bulk99.example" and an unread badge of 20</action>
+    <action>Tap the Today tab</action>
+    <action>Verify that the line under the title says "2,380 unread" and the chips read "All 2,380" and "Bulk 2,380"</action>
+    <action>Verify that the first article is "Bulk 1 post 0"</action>
+    <action>Fling the list upward until an article whose title ends in "post 2" is shown, which is more than 238 articles down</action>
+    <action>Verify that the list got there without stopping at an end, and that "You're all caught up" is not shown</action>
+    <action>Tap the "Search" button</action>
+    <action>Type post</action>
+    <action>Verify that the line under the field says "The first 300 articles"</action>
+    <action>Clear the field and type bulk 57 post 7</action>
+    <action>Verify that the results are the 20 posts of Bulk 57, and scroll to "Bulk 57 post 7"</action>
+    <action>Tap the result "Bulk 57 post 7"</action>
+    <action>Verify that the article opens with "Bulk 57" above the title and the body "Post 7 of feed 57, with a sentence or two of text so that it weighs what a summary usually weighs."</action>
+    <action>Verify that a "Next article" button is shown</action>
+    <action>Tap the "Back" button at the top left of the article</action>
+    <action>Tap the "Back" button to the left of the field</action>
+    <action>Tap the "Mark all as read" button at the top right</action>
+    <action>Verify that the message "2,379 articles marked as read" appears with "Undo"</action>
+    <action>Verify that the line under the title says "No unread articles"</action>
+    <action>Tap "Undo"</action>
+    <action>Verify that the line under the title says "2,379 unread"</action>
+  </actions>
+</journey>

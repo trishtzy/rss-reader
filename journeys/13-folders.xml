@@ -1,0 +1,48 @@
+<journey name="Folders: remembered and renamed">
+  <description>The seven fixture feeds from /feeds.opml are subscribed and refreshed, giving nine articles. Nothing is read or saved. The app is open on the Today tab. Fixture scenario: "normal".</description>
+  <actions>
+    <action>Tap the "Design" chip</action>
+    <action>Verify that "Design" is the filled chip and the line under the title says "3 unread"</action>
+    <action>Close the app and remove it from recent apps</action>
+    <action>Open the app again</action>
+    <action>Verify that Today is shown with "Design" as the filled chip</action>
+    <action>Verify that the list shows exactly "Designing for the second read", "Grids are a promise, not a cage" and "When italics whisper"</action>
+    <action>Tap the Sources tab</action>
+    <action>Tap the folder name "DESIGN"</action>
+    <action>Verify that a menu offers "Rename folder"</action>
+    <action>Tap "Rename folder"</action>
+    <action>Verify that a "Rename folder" dialog opens with "Design" in its field and its "Rename" button disabled</action>
+    <action>Replace the text in the field with tech</action>
+    <action>Verify that "There's already a folder called Tech." is shown and "Rename" is disabled</action>
+    <action>Replace the text in the field with Reading</action>
+    <action>Verify that "Rename" is enabled and the message about Tech is gone</action>
+    <action>Tap "Rename"</action>
+    <action>Verify that the folder is now headed "READING", in the same place between "TECH" and "CULTURE"</action>
+    <action>Verify that "READING" lists The Margin and Type Notes</action>
+    <action>Verify that no folder is headed "DESIGN" and the header still says "7 feeds in 3 folders"</action>
+    <action>Long-press the folder name "CULTURE"</action>
+    <action>Verify that the menu offers "Rename folder"</action>
+    <action>Press the system Back button</action>
+    <action>Verify that the menu has closed and Sources is still shown</action>
+    <action>Long-press "Kernel Diary"</action>
+    <action>Tap "Move to folder"</action>
+    <action>Verify that the dialog lists Tech, Reading and Culture, and not Design</action>
+    <action>Tap "Cancel"</action>
+    <action>Tap the Today tab</action>
+    <action>Verify that the chips read "All 9", "Tech 4", "Reading 3" and "Culture 2", in that order</action>
+    <action>Verify that "Reading" is the filled chip and the list still shows the same three articles</action>
+    <action>Close the app and remove it from recent apps</action>
+    <action>Open the app again</action>
+    <action>Verify that "Reading" is the filled chip</action>
+    <action>Tap the Sources tab</action>
+    <action>Tap the "Add a feed" button</action>
+    <action>Verify that the folder chips are "Tech", "Reading" and "Culture", followed by "New folder"</action>
+    <action>Tap "Close"</action>
+    <action>Tap the folder name "READING"</action>
+    <action>Tap "Rename folder"</action>
+    <action>Replace the text in the field with reading</action>
+    <action>Verify that "Rename" is enabled</action>
+    <action>Tap "Cancel"</action>
+    <action>Verify that the folder is still headed "READING"</action>
+  </actions>
+</journey>

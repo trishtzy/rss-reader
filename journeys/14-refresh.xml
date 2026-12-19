@@ -1,0 +1,50 @@
+<journey name="Refreshing: new posts, failures and no connection">
+  <description>The seven fixture feeds from /feeds.opml are subscribed and refreshed, giving nine articles. Nothing is read or saved. The app is open on the Today tab. Fixture scenario: "normal" at the start; the journey switches it several times, so it needs a fixture server of its own.</description>
+  <actions>
+    <action>Switch the fixture server to the "updated" scenario</action>
+    <action>Swipe down on the article list to pull to refresh</action>
+    <action>Verify that "A new post just arrived" from "Low Tech Notes" is now the first article, with an unread dot</action>
+    <action>Verify that the line under the title says "10 unread" and the chips read "All 10" and "Tech 5"</action>
+    <action>Verify that the spinner has gone and the list is at the top</action>
+    <action>Tap the article "A new post just arrived"</action>
+    <action>Verify that the body says "Published while you were reading."</action>
+    <action>Press the system Back button</action>
+    <action>Switch the fixture server to the "normal" scenario</action>
+    <action>Tap the Sources tab</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Refresh all"</action>
+    <action>Verify that the message "All feeds refreshed" appears</action>
+    <action>Tap the Today tab</action>
+    <action>Verify that "A new post just arrived" is still listed, read, and the line under the title says "9 unread"</action>
+    <action>Switch the fixture server to the "broken" scenario</action>
+    <action>Swipe down on the article list to pull to refresh</action>
+    <action>Verify that the message "1 feed couldn't be refreshed" appears</action>
+    <action>Verify that the line under the title still says "9 unread" and no article has disappeared</action>
+    <action>Tap the Sources tab</action>
+    <action>Verify that the "Kernel Diary" row says "Couldn't refresh" in place of its site name</action>
+    <action>Verify that no other feed says "Couldn't refresh"</action>
+    <action>Verify that the "Kernel Diary" row still has an unread badge of 1</action>
+    <action>Long-press "Kernel Diary"</action>
+    <action>Verify that the menu offers "Move to folder", "Connect without encryption" and "Unsubscribe"</action>
+    <action>Press the system Back button</action>
+    <action>Switch the fixture server to the "normal" scenario</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Refresh all"</action>
+    <action>Verify that the "Kernel Diary" row shows "kerneldiary.dev" again</action>
+    <action>Switch the fixture server to the "offline" scenario</action>
+    <action>Tap "More options"</action>
+    <action>Tap "Refresh all"</action>
+    <action>Verify that the message "Couldn't refresh. Check your connection." appears</action>
+    <action>Verify that every feed says "Couldn't refresh"</action>
+    <action>Verify that the "All articles" row still shows 9</action>
+    <action>Tap the Today tab</action>
+    <action>Scroll to the top of the list without pulling to refresh, then verify that all ten articles are still listed</action>
+    <action>Tap the article "Why plain text keeps outliving every app"</action>
+    <action>Verify that the body text starting "Every few years" is shown</action>
+    <action>Press the system Back button</action>
+    <action>Switch the fixture server to the "normal" scenario</action>
+    <action>Swipe down on the article list to pull to refresh</action>
+    <action>Tap the Sources tab</action>
+    <action>Verify that no feed says "Couldn't refresh"</action>
+  </actions>
+</journey>

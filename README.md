@@ -40,10 +40,13 @@ node test-support/fixture-server.mjs &
 adb reverse tcp:3210 tcp:3210
 ./gradlew installDebug
 adb shell pm clear dev.trishtzy.rssreader
-curl -s http://127.0.0.1:3210/feeds.opml > /tmp/feeds.opml && adb push /tmp/feeds.opml /sdcard/Download/
+for file in feeds plain; do curl -s http://127.0.0.1:3210/$file.opml > /tmp/$file.opml && adb push /tmp/$file.opml /sdcard/Download/; done
+curl -s 'http://127.0.0.1:3210/bulk.opml?feeds=120' > /tmp/bulk.opml && adb push /tmp/bulk.opml /sdcard/Download/
 ```
 
-Then open the app and import `feeds.opml`, unless the journey starts with no feeds. To switch the fixture scenario (`normal`, `offline`, `updated` or `broken`):
+`plain.opml` lists a feed at `10.0.2.2`, the emulator's address for this computer, which the app does not treat as safe the way it does `127.0.0.1`. `bulk.opml` lists 120 feeds for the large-library journey.
+
+Then open the app and import `feeds.opml`, unless the journey starts with no feeds, and wait for Today to say "9 unread": an import returns before its refresh has finished. A journey that switches the scenario needs a fixture server to itself. To switch the fixture scenario (`normal`, `offline`, `updated` or `broken`):
 
 ```sh
 curl -X POST 'http://127.0.0.1:3210/__scenario?name=offline'

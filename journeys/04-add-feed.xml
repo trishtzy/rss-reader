@@ -1,10 +1,10 @@
 <journey name="Add a feed">
-  <description>The app is freshly installed with no feeds. The fixture server runs the "normal" scenario and the device reaches it at http://127.0.0.1:3210.</description>
+  <description>The app is freshly installed with no feeds. The emulator shows a docked on-screen keyboard, not a floating one. The fixture server runs the "normal" scenario and the device reaches it at http://127.0.0.1:3210.</description>
   <actions>
     <action>Tap the Sources tab</action>
     <action>Verify that the header says "No feeds yet"</action>
     <action>Verify that the screen shows "Follow your first site"</action>
-    <action>Tap the "Add a feed" button</action>
+    <action>Tap the "Add a feed" button in the header</action>
     <action>Verify that a screen titled "Add a feed" opens</action>
     <action>Verify that the "Website or feed URL" field shows the placeholder "example.com"</action>
     <action>Verify that the "Tech" folder chip is selected</action>

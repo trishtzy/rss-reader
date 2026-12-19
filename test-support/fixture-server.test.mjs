@@ -20,6 +20,15 @@ test('fixtures serve feeds, a site with two feeds, and failure scenarios', async
   assert.equal((await text('/lowtechnotes')).match(/rel="alternate"/g).length, 2);
   assert.equal((await text('/feeds.opml')).match(/xmlUrl/g).length, 7);
   assert.equal((await fetch(`${base}/feeds/none.xml`)).status, 404);
+  // An article whose own page has more than its feed, a feed listed off loopback, and a library of many feeds.
+  assert.ok((await text('/feeds/field-guide.xml')).includes('<link>http://127.0.0.1:3210/articles/personal-website</link>'));
+  assert.match(await text('/articles/personal-website'), /A page that stays put/);
+  const picture = Buffer.from(await (await fetch(`${base}/images/homepage.png`)).arrayBuffer());
+  assert.deepEqual([...picture.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.ok((await text('/plain.opml')).includes(`xmlUrl="http://10.0.2.2:${server.address().port}/feeds/low-tech-links.xml"`));
+  const bulk = await text('/bulk.opml?feeds=120');
+  assert.equal(bulk.match(/xmlUrl/g).length, 120);
+  assert.ok(bulk.includes('/bulk/1.xml') && !bulk.includes('/bulk/0.xml'));
   await scenario('updated');
   assert.match(await text('/feeds/low-tech-notes.xml'), /A new post just arrived/);
   await scenario('broken');

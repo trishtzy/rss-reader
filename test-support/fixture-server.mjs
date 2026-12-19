@@ -1,4 +1,5 @@
 import http from 'node:http';
+import zlib from 'node:zlib';
 
 // Synthetic feeds matching the design's sample content. Never proxies to a live site.
 // The device reaches the server at this address through `adb reverse`, whatever port it listens on.
@@ -40,7 +41,8 @@ export const feeds = {
     post('job-queue', 'A small job queue that never drops a message', 2 * HOUR, 'Rebuilding a background runner around one Postgres table and a single advisory lock.', { body: jobQueue }),
   ] },
   'field-guide': { title: 'Field Guide', site: 'https://fieldguide.example', folder: 'Culture', author: 'Sana Okafor', posts: [
-    post('personal-website', 'The quiet return of the personal website', 3 * HOUR, 'Hand-made homepages are back, and this time their owners mean to keep them.'),
+    // The feed sends only a summary. The article's own page, served here, has the whole text and a picture.
+    post('personal-website', 'The quiet return of the personal website', 3 * HOUR, 'Hand-made homepages are back, and this time their owners mean to keep them.', { link: `${BASE}/articles/personal-website` }),
   ] },
   'signal-weekly': { title: 'Signal Weekly', site: 'https://signalweekly.example', folder: 'Culture', author: '', posts: [
     // Link-only, like Hacker News: the description is nothing but a link to the discussion.
@@ -64,7 +66,7 @@ function rss(feed, scenario, now) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
 <title>${escape(feed.title)}</title><link>${feed.site}</link>
-${posts.map(p => `<item><title>${escape(p.title)}</title><link>${feed.site}/${p.slug}</link><guid isPermaLink="false">${p.slug}</guid>
+${posts.map(p => `<item><title>${escape(p.title)}</title><link>${p.link ?? `${feed.site}/${p.slug}`}</link><guid isPermaLink="false">${p.slug}</guid>
 <dc:creator>${escape(feed.author)}</dc:creator><pubDate>${new Date(now - p.age).toUTCString()}</pubDate>${p.comments ? `<comments>${escape(p.comments)}</comments>` : ''}
 <description>${escape(p.excerpt)}</description>${p.body ? `<content:encoded><![CDATA[${p.body}]]></content:encoded>` : ''}</item>`).join('\n')}
 </channel></rss>`;
@@ -89,6 +91,46 @@ ${folders.map(folder => `<outline text="${folder}">${visible.filter(([, f]) => f
 </body></opml>`;
 }
 
+/** What a feed reached without loopback lists, for the journeys about sites without HTTPS. An emulator reaches the host at 10.0.2.2. */
+export const plainOpml = port => `<?xml version="1.0"?><opml version="2.0"><head><title>Plain</title></head><body>
+<outline text="Tech"><outline type="rss" text="Low Tech Notes — Links" xmlUrl="http://10.0.2.2:${port}/feeds/low-tech-links.xml"/></outline>
+</body></opml>`;
+
+/** The first [count] bulk feeds. Numbering starts at 1 because every 100th never answers. */
+export const bulkOpml = count => `<?xml version="1.0"?><opml version="2.0"><head><title>Bulk</title></head><body>
+<outline text="Bulk">${Array.from({ length: count }, (_, i) => `<outline type="rss" text="Bulk ${i + 1}" xmlUrl="${BASE}/bulk/${i + 1}.xml"/>`).join('')}</outline>
+</body></opml>`;
+
+const ARTICLE = `<!doctype html><html><head><title>The quiet return of the personal website</title></head><body>
+<nav><a href="/">Field Guide</a> <a href="/about">About</a></nav>
+<article><h1>The quiet return of the personal website</h1>
+<p>Hand-made homepages are back, and this time their owners mean to keep them.</p>
+<p><img src="/images/homepage.png" alt="A hand-drawn homepage" width="320" height="180"></p>
+<p>For a decade the advice was to write where the readers already were. The platforms were free, the audience was built in, and a site of your own looked like a hobby for people with too much time.</p>
+<p>Then the platforms changed their minds, one after another, about what they wanted to show and to whom. Writers who had spent years there found that they owned nothing but an export file.</p>
+<h2>A page that stays put</h2>
+<p>A personal website is small and stubborn. It has an address that does not change when a company is sold, and a feed that anyone can follow without asking permission.</p>
+<p>The new homepages are plainer than the old ones. Most are a list of posts, a short page about the author and a feed. That is all a reader needs.</p>
+<p>Nobody expects them to replace the platforms. They only have to outlast them.</p></article>
+<footer>Field Guide, written by Sana Okafor</footer></body></html>`;
+
+/** A plain orange picture, big enough to see in an article. */
+function picture(width, height) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(zlib.crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([0xd9, 0x5f, 0x2b]))]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header),
+    chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(height).fill(row)))), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+const HOMEPAGE = picture(320, 180);
+
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==', 'base64');
 
 export function createFixtureServer() {
@@ -110,6 +152,10 @@ export function createFixtureServer() {
     if (scenario === 'offline') return json({ error: 'Unavailable' }, 503);
     if (url.pathname === '/feeds.opml') return send(opml(), 'text/x-opml');
     if (url.pathname === '/images/queue.png') return send(PIXEL, 'image/png');
+    if (url.pathname === '/images/homepage.png') return send(HOMEPAGE, 'image/png');
+    if (url.pathname === '/articles/personal-website') return send(ARTICLE, 'text/html; charset=utf-8');
+    if (url.pathname === '/plain.opml') return send(plainOpml(request.socket.localPort), 'text/x-opml');
+    if (url.pathname === '/bulk.opml') return send(bulkOpml(Math.min(Number(url.searchParams.get('feeds')) || 30, 2000)), 'text/x-opml');
     // A site advertising two feeds, as in the Add a feed design.
     if (url.pathname === '/lowtechnotes') return send(`<!doctype html><title>Low Tech Notes</title>
 <link rel="alternate" type="application/rss+xml" href="/feeds/low-tech-notes.xml"><link rel="alternate" type="application/rss+xml" href="/feeds/low-tech-links.xml">`, 'text/html');

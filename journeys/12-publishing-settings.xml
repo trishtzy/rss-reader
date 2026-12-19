@@ -1,0 +1,41 @@
+<journey name="Publishing to archive.org is opt-in">
+  <description>The app is open on Today with the fixture feeds already imported (feeds.opml from the fixture server) and the fixture server in the "normal" scenario. The app is freshly installed, so publishing has never been switched on. This journey never saves an article while publishing is on with both keys filled in: that would send a request to the real archive.org. The keys typed here are made up.</description>
+  <actions>
+    <action>Tap the Settings tab</action>
+    <action>Verify that the groups are "READING", "FEEDS", "SAVED ARTICLES" and "ABOUT", in that order</action>
+    <action>Verify that "Publish to archive.org" is listed under "SAVED ARTICLES" with "Saving an article also asks the Wayback Machine for a public snapshot of it" under it</action>
+    <action>Verify that its switch is off</action>
+    <action>Verify that no fields for keys are shown</action>
+    <action>Tap "Publish to archive.org"</action>
+    <action>Verify that the switch is on</action>
+    <action>Scroll down so that everything under the switch is visible</action>
+    <action>Verify that text appears saying archive.org only accepts this from an account, and naming archive.org/account/s3.php</action>
+    <action>Verify that an "Access key" field and a "Secret key" field appear, both empty</action>
+    <action>Verify that "Nothing is published until both keys are filled in." is shown</action>
+    <action>Verify that a "Get your keys" button is shown</action>
+    <action>Tap the "Access key" field</action>
+    <action>Type ABCDEFGH12345678</action>
+    <action>Verify that "Nothing is published until both keys are filled in." is still shown</action>
+    <action>Tap the "Secret key" field</action>
+    <action>Type secret1234</action>
+    <action>Verify that the "Secret key" field shows dots, not the text typed</action>
+    <action>Verify that the "Access key" field shows ABCDEFGH12345678</action>
+    <action>Verify that the text under the fields now says "Articles you save from now on are published."</action>
+    <action>Close the keyboard</action>
+    <action>Close the app and remove it from recent apps</action>
+    <action>Open the app again</action>
+    <action>Tap the Settings tab</action>
+    <action>Verify that the "Publish to archive.org" switch is still on, the "Access key" field still shows ABCDEFGH12345678, and "Articles you save from now on are published." is shown</action>
+    <action>Tap the "Secret key" field and delete all of its text</action>
+    <action>Verify that the text under the fields says "Nothing is published until both keys are filled in."</action>
+    <action>Close the keyboard</action>
+    <action>Tap "Publish to archive.org"</action>
+    <action>Verify that the switch is off and the fields are no longer shown</action>
+    <action>Tap the Today tab</action>
+    <action>Tap the article "Designing for the second read"</action>
+    <action>Tap the "Save for later" button</action>
+    <action>Verify that the button is now "Remove from saved"</action>
+    <action>Verify that no message mentioning archive.org appears</action>
+    <action>Verify that no "View on archive.org" link is shown anywhere in the article</action>
+  </actions>
+</journey>

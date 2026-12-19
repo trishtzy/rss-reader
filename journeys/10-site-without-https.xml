@@ -33,7 +33,7 @@
     <action>Tap "Import from OPML"</action>
     <action>In the system file picker, open "Downloads" from "Show roots" if it is not already showing</action>
     <action>Tap "plain.opml"</action>
-    <action>Verify that the message "1 feed added" appears, soon replaced by "Couldn't refresh. Check your connection."</action>
+    <action>Verify that the message "1 feed added" appears, soon replaced by "1 feed couldn't be refreshed"</action>
     <action>Verify that the "Low Tech Notes — Links" row says "Couldn't refresh" under its name, and does not say "Not secure"</action>
     <action>Verify that the "All articles" row shows 0</action>
     <action>Long-press "Low Tech Notes — Links"</action>

@@ -67,6 +67,15 @@ data class Snapshot(
 
 enum class Published { New, Existing, Failed }
 
+/** How a refresh went: the feeds that failed, and how many of those never answered at all. */
+data class Refreshed(val failed: Int, val unreachable: Int = 0)
+
+/** A site that answered, but not with the feed. */
+class HttpStatusException(val status: Int) : IOException("HTTP $status")
+
+/** Whether a failure says nothing about the site: no answer came, as when the device is offline. */
+fun isUnreachable(e: Throwable): Boolean = e is IOException && e !is HttpStatusException && !refusesSecureConnection(e)
+
 class Repository(
     private val store: Store,
     private val http: Http,
@@ -152,7 +161,7 @@ class Repository(
      * goes on. It may be called more than once. While a refresh is already running this joins it instead:
      * feeds subscribed since are added, [first] moves to the front, and null is returned at once.
      */
-    suspend fun refresh(first: Set<Long> = emptySet(), onShown: () -> Unit = {}): Int? = withContext(Dispatchers.IO) {
+    suspend fun refresh(first: Set<Long> = emptySet(), onShown: () -> Unit = {}): Refreshed? = withContext(Dispatchers.IO) {
         val plan = synchronized(planLock) {
             plan?.let {
                 it.add(store.feedStates())
@@ -162,10 +171,11 @@ class Repository(
             RefreshPlan(store.feedStates(), first, perHost).also { plan = it }
         }
         var failed = 0
+        var unreachable = 0
         try {
             coroutineScope {
                 // Null is the tick of a clock: time to list what has arrived, even while slow feeds are still out.
-                val fetched = Channel<Pair<FeedState, Boolean>?>(Channel.UNLIMITED)
+                val fetched = Channel<Pair<FeedState, Throwable?>?>(Channel.UNLIMITED)
                 val clock = launch {
                     while (true) {
                         delay(showEvery)
@@ -195,10 +205,11 @@ class Repository(
                         }
                         continue
                     }
-                    val (feed, reached) = answer
+                    val (feed, failure) = answer
                     active--
                     plan.done(feed)
-                    if (!reached) failed++
+                    if (failure != null) failed++
+                    if (failure != null && isUnreachable(failure)) unreachable++
                     unseen = true
                     if (plan.preferredDone()) {
                         load()
@@ -213,14 +224,14 @@ class Repository(
             synchronized(planLock) { if (this@Repository.plan === plan) this@Repository.plan = null }
             progress.value = null
         }
-        failed
+        Refreshed(failed, unreachable)
     }
 
     /** Moves these feeds to the front of a running refresh, such as when another folder is opened. */
     fun prefer(first: Set<Long>) = synchronized(planLock) { plan?.prefer(first) }
 
     // One broken feed must not stop the others. Sources shows which one failed.
-    private fun refreshFeed(feed: FeedState): Boolean = fetch(feed).onFailure { store.setFailed(feed.id, true) }.isSuccess
+    private fun refreshFeed(feed: FeedState): Throwable? = fetch(feed).onFailure { store.setFailed(feed.id, true) }.exceptionOrNull()
 
     /** Saves what the feed has now and returns the address that answered. A failure changes nothing. */
     private fun fetch(feed: FeedState): Result<String> = try {
@@ -232,7 +243,7 @@ class Repository(
                 result.etag, result.lastModified, System.currentTimeMillis(),
             )
             304 -> store.setFailed(feed.id, false)
-            else -> throw IOException("HTTP ${result.status}")
+            else -> throw HttpStatusException(result.status)
         }
         Result.success(result.url)
     } catch (e: CancellationException) {

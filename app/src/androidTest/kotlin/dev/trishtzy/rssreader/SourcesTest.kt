@@ -200,6 +200,24 @@ class SourcesTest : ReaderTest() {
         compose.onNodeWithText("Low Tech Notes").assert(hasContentDescription("4 unread"))
     }
 
+    @Test fun aRefreshThatReachesNothingBlamesTheConnection() {
+        openSources()
+        compose.waitUntil(10_000) { !vm().ui.value.refreshing }
+        fixture("offline")
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Refresh all").performClick()
+        waitForText("Couldn't refresh. Check your connection.")
+    }
+
+    @Test fun aRefreshThatSitesAnswerBadlyDoesNotBlameTheConnection() {
+        openSources()
+        compose.waitUntil(10_000) { !vm().ui.value.refreshing }
+        fixture("broken")
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Refresh all").performClick()
+        waitForText("1 feed couldn't be refreshed")
+    }
+
     @Test fun importReportsWhatHappened() {
         openSources(feeds = false)
         val vm = vm()

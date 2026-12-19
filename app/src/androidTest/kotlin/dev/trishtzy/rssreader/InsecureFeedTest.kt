@@ -73,7 +73,7 @@ class InsecureFeedTest : ReaderTest() {
     @Test fun aFailedFeedCanBeSwitchedAfterAsking() {
         runBlocking {
             repository.subscribe(FeedCandidate("https://old.example/feed", ParsedFeed("Old Blog", "", emptyList())), "Tech")
-            assertEquals(1, repository.refresh())
+            assertEquals(1, repository.refresh()?.failed)
         }
         launch()
         openTab("sources")
@@ -101,7 +101,7 @@ class InsecureFeedTest : ReaderTest() {
 
     private fun failedFeed(): Long = runBlocking {
         repository.subscribe(FeedCandidate("https://old.example/feed", ParsedFeed("Old Blog", "", emptyList())), "Tech")
-        assertEquals(1, repository.refresh())
+        assertEquals(1, repository.refresh()?.failed)
         asked.clear()
         library.feeds.single().id
     }

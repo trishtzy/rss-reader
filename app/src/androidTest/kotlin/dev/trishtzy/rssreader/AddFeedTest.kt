@@ -62,7 +62,7 @@ class AddFeedTest : ReaderTest() {
         openAddFeed()
         fixture("offline")
         type("$BASE/lowtechnotes")
-        waitForText("The site answered with an error (503)")
+        waitForText("Couldn't reach that site. Check your connection.")
         compose.onNodeWithText("Subscribe to Tech").assertIsNotEnabled()
         fixture("normal")
         compose.onNodeWithText("Try again").performClick()

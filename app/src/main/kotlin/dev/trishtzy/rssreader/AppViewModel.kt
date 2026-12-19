@@ -13,7 +13,9 @@ import dev.trishtzy.rssreader.data.Published
 import dev.trishtzy.rssreader.data.Repository
 import dev.trishtzy.rssreader.data.Selection
 import dev.trishtzy.rssreader.data.Snapshot
+import dev.trishtzy.rssreader.data.Refreshed
 import dev.trishtzy.rssreader.ui.SearchState
+import dev.trishtzy.rssreader.ui.grouped
 import dev.trishtzy.rssreader.ui.Tab
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -144,12 +146,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 state.update { if (repository.refreshing.value == null) it.copy(refreshing = false, refreshingShown = false) else it }
                 return@launch
             }
-            val message = when (failed) {
-                0 -> done
-                library.value.feeds.size -> "Couldn't refresh. Check your connection."
-                1 -> "1 feed couldn't be refreshed"
-                else -> "$failed feeds couldn't be refreshed"
-            }
+            val message = refreshMessage(failed, library.value.feeds.size, done)
             state.update { it.copy(refreshing = false, refreshingShown = false, message = message ?: it.message) }
         }
     }
@@ -249,6 +246,14 @@ fun savedMessage(snapshot: Snapshot): String? = when (snapshot.archive) {
     Published.Existing -> "Couldn't publish, so linked to an older archive.org copy"
     Published.Failed -> "Couldn't publish to archive.org"
     null -> null
+}
+
+/** What to say after a refresh. The connection is blamed only when no feed answered at all, not when sites answered badly. */
+fun refreshMessage(refreshed: Refreshed, feeds: Int, done: String?): String? = when {
+    refreshed.failed == 0 -> done
+    refreshed.unreachable >= feeds -> "Couldn't refresh. Check your connection."
+    refreshed.failed == 1 -> "1 feed couldn't be refreshed"
+    else -> "${grouped(refreshed.failed)} feeds couldn't be refreshed"
 }
 
 /** What to say after an import, given how many feeds the file lists and how many were new. */

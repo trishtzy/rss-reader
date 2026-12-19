@@ -2,6 +2,9 @@ package dev.trishtzy.rssreader
 
 import dev.trishtzy.rssreader.data.FeedCandidate
 import dev.trishtzy.rssreader.data.ParsedFeed
+import dev.trishtzy.rssreader.data.HttpStatusException
+import dev.trishtzy.rssreader.data.Refreshed
+import dev.trishtzy.rssreader.data.isUnreachable
 import dev.trishtzy.rssreader.ui.renameProblem
 import dev.trishtzy.rssreader.ui.sourcesSummary
 import kotlinx.coroutines.Dispatchers
@@ -170,6 +173,23 @@ class AddFeedViewModelTest {
         assertEquals("", renameProblem("  ", "Tech", folders))
         assertEquals("", renameProblem("Tech ", "Tech", folders))
         assertEquals("There's already a folder called Design.", renameProblem("design", "Tech", folders))
+    }
+
+    @Test fun aFailedRefreshBlamesTheConnectionOnlyWhenNothingAnswered() {
+        assertEquals("Done", refreshMessage(Refreshed(0), 7, "Done"))
+        assertNull(refreshMessage(Refreshed(0), 7, null))
+        assertEquals("Couldn't refresh. Check your connection.", refreshMessage(Refreshed(7, unreachable = 7), 7, "Done"))
+        // Every feed failed, but a site that refuses a secure connection or answers with an error is not the connection's fault.
+        assertEquals("1 feed couldn't be refreshed", refreshMessage(Refreshed(1), 1, "Done"))
+        assertEquals("7 feeds couldn't be refreshed", refreshMessage(Refreshed(7, unreachable = 6), 7, "Done"))
+        assertEquals("2 feeds couldn't be refreshed", refreshMessage(Refreshed(2, unreachable = 2), 7, "Done"))
+
+        assertTrue(isUnreachable(java.net.UnknownHostException("example.com")))
+        assertTrue(isUnreachable(java.net.SocketTimeoutException()))
+        assertFalse(isUnreachable(HttpStatusException(503)))
+        assertFalse(isUnreachable(javax.net.ssl.SSLHandshakeException("no certificate")))
+        assertFalse(isUnreachable(java.net.ConnectException("Connection refused")))
+        assertFalse(isUnreachable(IllegalArgumentException("not a feed")))
     }
 
     @Test fun wordsItsLabels() {

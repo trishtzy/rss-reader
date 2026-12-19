@@ -34,6 +34,7 @@ test('fixtures serve feeds, a site with two feeds, and failure scenarios', async
   await scenario('broken');
   assert.doesNotMatch(await text('/feeds/kernel-diary.xml'), /<rss/);
   await scenario('offline');
-  assert.equal((await fetch(`${base}/feeds/the-margin.xml`)).status, 503);
+  await assert.rejects(fetch(`${base}/feeds/the-margin.xml`));
+  assert.equal((await (await fetch(`${base}/health`)).json()).scenario, 'offline');
   assert.equal((await scenario('nonsense')).status, 400);
 });

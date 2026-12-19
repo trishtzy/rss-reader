@@ -40,7 +40,7 @@ class RefreshTest : ReaderTest() {
             if (shown == null) shown = library.refreshing.value to this@RefreshTest.library.library.value.unread.getOrDefault(feeds.getValue(30), 0)
         }
 
-        assertEquals(0, failed)
+        assertEquals(0, failed?.failed)
         // When the preferred feed's articles were listed, the slow feed was still on its way.
         assertEquals(20, shown!!.second)
         assertTrue("${shown!!.first}", shown!!.first!!.done < 11)
@@ -57,7 +57,7 @@ class RefreshTest : ReaderTest() {
 
         val failed = library.refresh { if (shown == null) shown = library.refreshing.value to library.library.value.unread.size }
 
-        assertEquals(0, failed)
+        assertEquals(0, failed?.failed)
         // The slow feed was still on its way, and some of the others were already listed.
         assertTrue("$shown", shown!!.first!!.done < 11 && shown!!.second in 1..10)
         assertEquals(11, library.library.value.unread.size)
@@ -73,7 +73,7 @@ class RefreshTest : ReaderTest() {
         val added = subscribe(listOf(1, 2))
         assertNull(library.refresh(added.values.toSet()))
 
-        assertEquals(0, running.await())
+        assertEquals(0, running.await()?.failed)
         assertEquals(listOf(20, 20), added.values.map(::stored))
     }
 
@@ -86,7 +86,7 @@ class RefreshTest : ReaderTest() {
 
         library.removeFeed(slow)
 
-        assertEquals(0, running.await())
+        assertEquals(0, running.await()?.failed)
         assertEquals(0, stored(slow))
         assertEquals(20, stored(quick))
         assertEquals(listOf("Bulk 1"), library.library.value.everyFeed.map { it.title })

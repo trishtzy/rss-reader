@@ -149,7 +149,8 @@ export function createFixtureServer() {
       return json({ scenario });
     }
     if (url.pathname === '/health') return json({ ready: true, scenario });
-    if (scenario === 'offline') return json({ error: 'Unavailable' }, 503);
+    // As with no connection, nothing answers. Only the two addresses above, which the tests steer by, still do.
+    if (scenario === 'offline') return request.socket.destroy();
     if (url.pathname === '/feeds.opml') return send(opml(), 'text/x-opml');
     if (url.pathname === '/images/queue.png') return send(PIXEL, 'image/png');
     if (url.pathname === '/images/homepage.png') return send(HOMEPAGE, 'image/png');

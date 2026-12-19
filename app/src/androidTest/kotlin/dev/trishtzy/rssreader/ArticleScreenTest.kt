@@ -221,7 +221,7 @@ class ArticleScreenTest : ReaderTest() {
         runBlocking {
             repository.subscribe(FeedCandidate("$BASE/feeds/signal-weekly.xml", ParsedFeed("Signal Weekly", "", listOf(old))), "Culture")
             // 304 Not Modified sends no articles, so nothing is parsed again and the old excerpt stays.
-            assertEquals(0, repository.refresh())
+            assertEquals(0, repository.refresh()?.failed)
             assertEquals("Comments", repository.articles(Selection.Everything).single().excerpt)
             notModified = false
             repository.refresh()

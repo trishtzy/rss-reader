@@ -24,7 +24,7 @@ class SavedTest : ReaderTest() {
     @Test fun listsSavedArticlesAndOpensThemInOrder() {
         importFixtures()
         val saved = listOf("Designing for the second read", "RSS never left")
-            .map { title -> repository.library.value.articles.first { it.title == title }.id }
+            .map { title -> articles().first { it.title == title }.id }
         runBlocking {
             saved.forEach { repository.setSaved(it, true) }
             repository.setRead(saved.take(1), true)
@@ -45,7 +45,7 @@ class SavedTest : ReaderTest() {
 
     @Test fun removingTheLastSavedArticleUpdatesTheCount() {
         importFixtures()
-        val id = repository.library.value.articles.first().id
+        val id = articles().first().id
         runBlocking { repository.setSaved(id, true) }
         launch()
         openTab("saved")

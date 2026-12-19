@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.trishtzy.rssreader.AppViewModel
+import dev.trishtzy.rssreader.data.Selection
 import kotlinx.coroutines.launch
 
 @Composable
@@ -35,8 +36,9 @@ fun TodayScreen(vm: AppViewModel) {
     val library by vm.library.collectAsStateWithLifecycle()
     // A feed that has since been removed counts as no filter.
     val feed = library.feeds.find { it.id == ui.feedId }
-    val articles = remember(library, ui.folder, feed) { library.showing(ui.folder, feed?.id) }
-    val unread = articles.filter { !it.read }.map { it.id }
+    val selection = vm.selection(ui, library)
+    val listing = rememberListing(vm, selection)
+    val unread = library.unread(selection)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -54,15 +56,16 @@ fun TodayScreen(vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
         Column {
             val bottom = if (library.feeds.isEmpty()) 16 else 4
-            ScreenHeader(feed?.title ?: "Today", countLabel(unread.size, "No unread articles", "unread"), bottom) {
-                IconAction(Icons.Search, "Search", enabled = library.everyArticle.isNotEmpty(), onClick = vm::showSearch)
-                IconAction(Icons.MarkAllRead, "Mark all as read", enabled = unread.isNotEmpty()) {
-                    vm.setRead(unread, true)
+            ScreenHeader(feed?.title ?: "Today", countLabel(unread, "No unread articles", "unread"), bottom) {
+                IconAction(Icons.Search, "Search", enabled = library.hasArticles, onClick = vm::showSearch)
+                IconAction(Icons.MarkAllRead, "Mark all as read", enabled = unread > 0) {
                     scope.launch {
                         snackbar.currentSnackbarData?.dismiss()
-                        val message = countLabel(unread.size, "", "article marked as read", "articles marked as read")
+                        val marked = vm.repository.markAllRead(selection)
+                        val message = countLabel(marked.size, "", "article marked as read", "articles marked as read")
+                        if (marked.isEmpty()) return@launch
                         val result = snackbar.showSnackbar(message, "Undo", duration = SnackbarDuration.Long)
-                        if (result == SnackbarResult.ActionPerformed) vm.setRead(unread, false)
+                        if (result == SnackbarResult.ActionPerformed) vm.setRead(marked, false)
                     }
                 }
             }
@@ -71,14 +74,14 @@ fun TodayScreen(vm: AppViewModel) {
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val all = library.articles.count { !it.read }
+                val all = library.unread(Selection.All)
                 FolderChip("All", ui.folder == null && feed == null, Modifier.testTag("chip_All"), all) { vm.showFolder(null) }
                 library.folderChips().forEach { (folder, count) ->
                     FolderChip(folder, folder == ui.folder, Modifier.testTag("chip_$folder"), count) { vm.showFolder(folder) }
                 }
             }
-            Hairline()
-            ArticleList(vm, articles, footer = "You're all caught up", state = list) {
+            RefreshLine(vm)
+            ArticleList(vm, listing, footer = "You're all caught up", state = list) {
                 if (library.feeds.isEmpty()) EmptyState(
                     "No feeds yet", "Add a site or blog you like to read, and its articles will show up here.",
                 ) { PillButton("Add a feed", onClick = vm::showAddFeed) }

@@ -22,7 +22,7 @@ class NavigationTest : ReaderTest() {
 
     @Test fun fixtureImportReachesTheDatabase() {
         assertEquals(7, importFixtures())
-        assertEquals(9, repository.library.value.articles.size)
-        assertEquals("Why plain text keeps outliving every app", repository.library.value.articles.first().title)
+        assertEquals(9, articles().size)
+        assertEquals("Why plain text keeps outliving every app", articles().first().title)
     }
 }

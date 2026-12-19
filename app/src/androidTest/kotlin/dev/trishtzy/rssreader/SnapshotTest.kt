@@ -25,6 +25,7 @@ import dev.trishtzy.rssreader.data.ParsedItem
 import dev.trishtzy.rssreader.data.Published
 import dev.trishtzy.rssreader.data.Repository
 import dev.trishtzy.rssreader.data.SavedImages
+import dev.trishtzy.rssreader.data.Selection
 import dev.trishtzy.rssreader.data.Snapshot
 import dev.trishtzy.rssreader.data.Store
 import kotlinx.coroutines.runBlocking
@@ -56,7 +57,7 @@ class SnapshotTest : ReaderTest() {
     private val images = SavedImages(folder)
     private val keys = ArchiveKeys("access", "secret")
     private val library get() = repository.library.value
-    private val article get() = library.everyArticle.single()
+    private val article get() = articles(Selection.Everything).single()
 
     @Before fun fakes() {
         folder.deleteRecursively()

@@ -38,8 +38,7 @@ class TodayTest : ReaderTest() {
             scenario!!.onActivity { vm = ViewModelProvider(it)[AppViewModel::class.java] }
             return vm
         }
-    private val articles get() = repository.library.value.articles
-    private val unread get() = articles.count { !it.read }
+        private val unread get() = articles().count { !it.read }
 
     private fun heading(text: String) = compose.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     private fun scrollTo(text: String) = compose.onNodeWithTag("articles").performScrollToNode(hasText(text, substring = true))
@@ -137,10 +136,10 @@ class TodayTest : ReaderTest() {
         compose.waitUntil(5000) { vm.ui.value.overlay != null }
 
         val design = listOf("Designing for the second read", "Grids are a promise, not a cage", "When italics whisper")
-            .map { title -> articles.first { it.title == title }.id }
+            .map { title -> articles().first { it.title == title }.id }
         assertEquals(Overlay.Reader(design[1]), vm.ui.value.overlay)
         assertEquals(design, vm.ui.value.queue)
-        compose.waitUntil(5000) { articles.first { it.id == design[1] }.read }
+        compose.waitUntil(5000) { articles().first { it.id == design[1] }.read }
     }
 
     @Test fun scrollPositionSurvivesOpeningAnArticle() {
@@ -186,6 +185,27 @@ class TodayTest : ReaderTest() {
         compose.onNodeWithTag("articles").performTouchInput { swipeDown() }
         waitForText("A new post just arrived")
         waitForText("10 unread")
+        // At the very top, the list follows what a refresh brings in.
+        compose.onNodeWithText("A new post just arrived").assertIsDisplayed()
+    }
+
+    @Test fun aListScrolledDownHoldsItsPlaceWhenARefreshBringsArticlesInAbove() {
+        launchWithFixtures()
+        compose.waitUntil(10_000) { !vm.ui.value.refreshing }
+        scrollTo("When italics whisper")
+        compose.waitForIdle()
+        fun top() = compose.onNodeWithText("When italics whisper").getUnclippedBoundsInRoot().top
+        val before = top()
+
+        fixture("updated")
+        vm.refresh()
+        compose.waitUntil(10_000) { articles().size == 10 && !vm.ui.value.refreshing }
+        waitForText("10 unread")
+        compose.waitForIdle()
+
+        // Unkeyed rows would have moved down by one, under a finger about to tap.
+        assertEquals(before, top())
+        compose.onNodeWithText("A new post just arrived").assertDoesNotExist()
     }
 
     @Test fun withoutFeedsOffersToAddOne() {
@@ -221,5 +241,24 @@ class TodayTest : ReaderTest() {
         assertTrue(source.right < time.left)
         assertTrue(time.right < dot.left)
         assertTrue(dot.right <= row.right)
+    }
+
+    @Test fun aLongListReachesFurtherBackAsItIsScrolled() {
+        // Three feeds with 170 articles each once refreshed, which is more than the list reads at first.
+        runBlocking {
+            for (number in 1..3) {
+                val old = List(150) { ParsedItem("seed-$it", "Seeded $number-$it", "", "", "", "", System.currentTimeMillis() - (40L * 86_400_000) - it * 60_000L - number) }
+                repository.subscribe(FeedCandidate("$BASE/bulk/$number.xml", ParsedFeed("Bulk $number", "", old)), "Tech")
+            }
+        }
+        launch()
+        waitForText("510 unread")
+        compose.onNodeWithText("You're all caught up").assertDoesNotExist()
+
+        // Each stretch of scrolling ends where the list did when it began, so it takes a few to reach the true end.
+        compose.waitUntil(30_000) {
+            runCatching { compose.onNodeWithTag("articles").performScrollToNode(hasText("You're all caught up")) }.isSuccess
+        }
+        compose.onNodeWithText("Seeded 1-149").assertIsDisplayed()
     }
 }

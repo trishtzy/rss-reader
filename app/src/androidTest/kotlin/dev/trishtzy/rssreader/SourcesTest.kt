@@ -80,7 +80,7 @@ class SourcesTest : ReaderTest() {
 
         runBlocking {
             repository.addFolder("Empty")
-            repository.setRead(library.articles.filter { it.feedId == feed("Low Tech Notes").id }.take(1).map { it.id }, true)
+            repository.setRead(articles().filter { it.feedId == feed("Low Tech Notes").id }.take(1).map { it.id }, true)
         }
         waitForDescription("8 unread")
         compose.onNodeWithText("Low Tech Notes").assert(hasContentDescription("2 unread"))
@@ -125,7 +125,7 @@ class SourcesTest : ReaderTest() {
     @Test fun unsubscribingAsksFirstAndKeepsSavedArticles() {
         openSources()
         val id = feed("Field Guide").id
-        val saved = library.articles.first { it.feedId == id }
+        val saved = articles().first { it.feedId == id }
         runBlocking { repository.setSaved(saved.id, true) }
 
         longPress("Field Guide")
@@ -142,7 +142,7 @@ class SourcesTest : ReaderTest() {
         waitForText("6 feeds in 3 folders")
         waitForText("Unsubscribed from Field Guide")
         compose.onNodeWithText("Field Guide").assertDoesNotExist()
-        assertFalse(library.articles.any { it.feedId == id })
+        assertFalse(articles().any { it.feedId == id })
         assertFalse(library.feeds.any { it.id == id })
 
         // The saved article is still there to read, and says where it came from.

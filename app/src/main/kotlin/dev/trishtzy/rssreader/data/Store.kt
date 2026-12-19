@@ -6,10 +6,27 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class FeedState(val id: Long, val url: String, val etag: String?, val lastModified: String?)
+class FeedState(val id: Long, val url: String, val etag: String?, val lastModified: String?, val failed: Boolean = false)
+
+/** Which articles a list shows. Every list is newest first. */
+sealed interface Selection {
+    /** Everything from subscribed feeds. */
+    data object All : Selection
+    data class Folder(val name: String) : Selection
+    data class OneFeed(val id: Long) : Selection
+    /** Saved articles, including those kept from feeds since unsubscribed. */
+    data object Saved : Selection
+    /** Every stored article: [All] and the kept ones. */
+    data object Everything : Selection
+}
 
 /** Everything the app keeps, in one SQLite file. Every call blocks, so use it off the main thread. */
-class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(context, name, null, 2) {
+class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(context, name, null, 3) {
+    init {
+        // Lists stay readable while a refresh is writing.
+        setWriteAheadLoggingEnabled(true)
+    }
+
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -32,6 +49,7 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
                 UNIQUE (feed_id, guid))""",
         )
         db.execSQL("CREATE INDEX articles_by_date ON articles (published_at DESC)")
+        addIndexes(db)
         listOf("Tech", "Design", "Culture").forEach { addFolder(db, it) }
     }
 
@@ -43,6 +61,14 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
             db.execSQL("ALTER TABLE articles ADD COLUMN page_html TEXT")
             db.execSQL("ALTER TABLE articles ADD COLUMN archive_url TEXT")
         }
+        if (oldVersion < 3) addIndexes(db)
+    }
+
+    // Lists and counts are read a page at a time, so each needs an index that answers it without a full scan.
+    private fun addIndexes(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX articles_by_feed ON articles (feed_id, published_at DESC)")
+        db.execSQL("CREATE INDEX articles_unread ON articles (feed_id) WHERE read = 0")
+        db.execSQL("CREATE INDEX articles_saved ON articles (published_at DESC) WHERE saved = 1")
     }
 
     fun folders(): List<String> =
@@ -56,20 +82,83 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
     }
 
     fun feedStates(): List<FeedState> =
-        readableDatabase.rawQuery("SELECT id, url, etag, last_modified FROM feeds WHERE removed = 0", null)
-            .all { FeedState(getLong(0), getString(1), getString(2), getString(3)) }
+        readableDatabase.rawQuery("SELECT id, url, etag, last_modified, failed FROM feeds WHERE removed = 0 ORDER BY id", null)
+            .all { FeedState(getLong(0), getString(1), getString(2), getString(3), getInt(4) == 1) }
 
-    /** The articles of subscribed feeds, or with [removed] the saved ones kept from unsubscribed feeds. */
-    fun articles(removed: Boolean = false): List<Article> = readableDatabase.rawQuery(
-        """SELECT id, feed_id, title, link, author, excerpt, published_at, read, saved, page_html IS NOT NULL, archive_url
-           FROM articles WHERE feed_id IN (SELECT id FROM feeds WHERE removed = ?)
-           ORDER BY published_at DESC, id""", arrayOf(flag(removed)),
-    ).all {
-        Article(
-            getLong(0), getLong(1), getString(2), getString(3), getString(4), getString(5), getLong(6),
-            getInt(7) == 1, getInt(8) == 1, getInt(9) == 1, getString(10),
-        )
+    /** The newest [limit] articles of [selection], or all of them when [limit] is negative. */
+    fun articles(selection: Selection = Selection.All, limit: Int = -1): List<Article> {
+        val (where, arguments) = condition(selection)
+        return readableDatabase.rawQuery(
+            "SELECT $ARTICLE FROM articles WHERE $where ORDER BY published_at DESC, id LIMIT $limit", arguments,
+        ).all { article() }
     }
+
+    fun article(id: Long): Article? =
+        readableDatabase.rawQuery("SELECT $ARTICLE FROM articles WHERE id = ?", arrayOf("$id")).all { article() }.firstOrNull()
+
+    /**
+     * Hands [each] every stored article, newest first, without holding them all. Stops early when it returns false.
+     * Read in pages, because one cursor over a large table starts again from the top for each window it fills.
+     */
+    fun scan(each: (Article) -> Boolean) {
+        var date = Long.MAX_VALUE
+        var id = -1L
+        while (true) {
+            val page = readableDatabase.rawQuery(
+                """SELECT $ARTICLE FROM articles WHERE published_at < ?1 OR (published_at = ?1 AND id > ?2)
+                   ORDER BY published_at DESC, id LIMIT $SCAN_PAGE""", arrayOf("$date", "$id"),
+            ).all { article() }
+            if (page.any { !each(it) } || page.size < SCAN_PAGE) return
+            date = page.last().publishedAt
+            id = page.last().id
+        }
+    }
+
+    /** The article listed straight after this one in [selection], whether or not this one is still part of it. */
+    fun after(selection: Selection, id: Long): Long? {
+        val current = article(id) ?: return null
+        val (where, arguments) = condition(selection)
+        return readableDatabase.rawQuery(
+            """SELECT id FROM articles WHERE $where AND (published_at < ? OR (published_at = ? AND id > ?))
+               ORDER BY published_at DESC, id LIMIT 1""",
+            arguments + arrayOf("${current.publishedAt}", "${current.publishedAt}", "$id"),
+        ).all { getLong(0) }.firstOrNull()
+    }
+
+    /** How many unread articles each subscribed feed has. Feeds with none are left out. */
+    fun unread(): Map<Long, Int> = readableDatabase.rawQuery(
+        "SELECT feed_id, COUNT(*) FROM articles WHERE read = 0 AND feed_id IN (SELECT id FROM feeds WHERE removed = 0) GROUP BY feed_id",
+        null,
+    ).all { getLong(0) to getInt(1) }.toMap()
+
+    fun unreadIds(selection: Selection): List<Long> {
+        val (where, arguments) = condition(selection)
+        return readableDatabase.rawQuery("SELECT id FROM articles WHERE read = 0 AND $where", arguments).all { getLong(0) }
+    }
+
+    fun savedCount(): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM articles WHERE saved = 1", null).all { getInt(0) }.first()
+
+    fun hasArticles(): Boolean =
+        readableDatabase.rawQuery("SELECT EXISTS (SELECT 1 FROM articles)", null).all { getInt(0) == 1 }.first()
+
+    /** Those of [ids] that are still stored. */
+    fun existing(ids: Collection<Long>): Set<Long> = ids.chunked(CHUNK).flatMapTo(HashSet()) { chunk ->
+        readableDatabase.rawQuery("SELECT id FROM articles WHERE id IN (${chunk.joinToString(",")})", null).all { getLong(0) }
+    }
+
+    private fun condition(selection: Selection): Pair<String, Array<String>> = when (selection) {
+        Selection.All -> "feed_id IN (SELECT id FROM feeds WHERE removed = 0)" to emptyArray()
+        is Selection.Folder -> "feed_id IN (SELECT id FROM feeds WHERE removed = 0 AND folder = ?)" to arrayOf(selection.name)
+        is Selection.OneFeed -> "feed_id = ?" to arrayOf("${selection.id}")
+        Selection.Saved -> "saved = 1" to emptyArray()
+        Selection.Everything -> "1" to emptyArray()
+    }
+
+    private fun Cursor.article() = Article(
+        getLong(0), getLong(1), getString(2), getString(3), getString(4), getString(5), getLong(6),
+        getInt(7) == 1, getInt(8) == 1, getInt(9) == 1, getString(10),
+    )
 
     /** What the reader shows: the copy of the article's own page when one is stored, else what the feed sent. */
     fun html(articleId: Long): String =
@@ -137,8 +226,10 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
     /**
      * Adds new articles and updates the text of known ones, leaving read and saved state alone.
      * A saved article keeps the text it had when it was saved, whatever the feed says later.
+     * Returns false, and stores nothing, when the feed was unsubscribed while its answer was on the way.
      */
-    fun saveArticles(feedId: Long, feed: ParsedFeed, etag: String?, lastModified: String?, now: Long) = transaction {
+    fun saveArticles(feedId: Long, feed: ParsedFeed, etag: String?, lastModified: String?, now: Long): Boolean = transaction {
+        if (rawQuery("SELECT 1 FROM feeds WHERE id = ? AND removed = 0", arrayOf("$feedId")).all { 1 }.isEmpty()) return@transaction false
         feed.items.forEachIndexed { index, item ->
             val values = ContentValues().apply {
                 put("title", item.title); put("link", item.link); put("author", item.author)
@@ -165,13 +256,14 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
                (SELECT id FROM articles WHERE feed_id = ?1 ORDER BY published_at DESC LIMIT ?2)""",
             arrayOf<Any>(feedId, keep),
         )
+        true
     }
 
     fun setFailed(feedId: Long, failed: Boolean) =
         writableDatabase.execSQL("UPDATE feeds SET failed = ? WHERE id = ?", arrayOf<Any>(if (failed) 1 else 0, feedId))
 
     fun setRead(ids: Collection<Long>, read: Boolean) = transaction {
-        ids.forEach { execSQL("UPDATE articles SET read = ? WHERE id = ?", arrayOf<Any>(if (read) 1 else 0, it)) }
+        ids.chunked(CHUNK).forEach { execSQL("UPDATE articles SET read = ${flag(read)} WHERE id IN (${it.joinToString(",")})") }
     }
 
     /** An article kept only because it was saved, from a feed since unsubscribed, is deleted when unsaved. */
@@ -203,5 +295,8 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
 
     private companion object {
         const val KEEP_PER_FEED = 200
+        const val CHUNK = 500
+        const val SCAN_PAGE = 2000
+        const val ARTICLE = "id, feed_id, title, link, author, excerpt, published_at, read, saved, page_html IS NOT NULL, archive_url"
     }
 }

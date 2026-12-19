@@ -70,6 +70,16 @@ ${posts.map(p => `<item><title>${escape(p.title)}</title><link>${feed.site}/${p.
 </channel></rss>`;
 }
 
+// Many plain feeds, for measuring a large library. Every 25th answers slowly and every 100th never answers.
+export const BULK_SLOW = 25, BULK_SILENT = 100, BULK_ITEMS = 20;
+function bulk(number, now) {
+  const items = Array.from({ length: BULK_ITEMS }, (_, i) => `<item><title>Bulk ${number} post ${i}</title><link>https://bulk${number}.example/${i}</link>
+<guid isPermaLink="false">bulk-${number}-${i}</guid><pubDate>${new Date(now - (i * 1000 + number) * MINUTE).toUTCString()}</pubDate>
+<description>Post ${i} of feed ${number}, with a sentence or two of text so that it weighs what a summary usually weighs.</description></item>`);
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Bulk ${number}</title><link>https://bulk${number}.example</link>
+${items.join('\n')}</channel></rss>`;
+}
+
 export function opml() {
   const visible = Object.entries(feeds).filter(([, feed]) => !feed.hidden);
   const folders = [...new Set(visible.map(([, feed]) => feed.folder))];
@@ -103,6 +113,12 @@ export function createFixtureServer() {
     // A site advertising two feeds, as in the Add a feed design.
     if (url.pathname === '/lowtechnotes') return send(`<!doctype html><title>Low Tech Notes</title>
 <link rel="alternate" type="application/rss+xml" href="/feeds/low-tech-notes.xml"><link rel="alternate" type="application/rss+xml" href="/feeds/low-tech-links.xml">`, 'text/html');
+    const number = Number(url.pathname.match(/^\/bulk\/(\d+)\.xml$/)?.[1] ?? NaN);
+    if (!Number.isNaN(number)) {
+      if (number % BULK_SILENT === 0) return;
+      const answer = () => send(bulk(number, Date.now()), 'application/rss+xml; charset=utf-8');
+      return number % BULK_SLOW === 0 ? setTimeout(answer, 2000) : answer();
+    }
     const feed = feeds[url.pathname.match(/^\/feeds\/([\w-]+)\.xml$/)?.[1]];
     if (feed) {
       if (scenario === 'broken' && feed.title === 'Kernel Diary') return send('<html>Not a feed</html>', 'text/html');

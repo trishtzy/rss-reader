@@ -69,19 +69,26 @@ import kotlinx.coroutines.withContext
 fun ArticleScreen(vm: AppViewModel, articleId: Long) {
     val library by vm.library.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val article = library.articles.firstOrNull { it.id == articleId } ?: library.keptArticles.firstOrNull { it.id == articleId }
-    if (article == null) {
-        // Its feed was removed, a refresh dropped it, or it was only kept while saved.
-        LaunchedEffect(articleId) { vm.closeOverlay() }
-        return
+    // The article and where Next leads are read again after every change, such as saving it.
+    // Until the next article has been read, the one before it stays, so nothing flashes empty in between.
+    var opened by remember { mutableStateOf<Pair<Article, Long?>?>(null) }
+    LaunchedEffect(articleId, ui.queue, ui.queueFrom) {
+        vm.library.collect {
+            if (!it.loaded) return@collect
+            val article = vm.repository.article(articleId)
+            // Its feed was removed, a refresh dropped it, or it was only kept while saved.
+            if (article == null) vm.closeOverlay() else opened = article to vm.repository.next(ui.queue, articleId, ui.queueFrom)
+        }
     }
+    val (article, next) = opened ?: return
     val feed = library.everyFeed.firstOrNull { it.id == article.feedId }
     // A new key per article, so Next article starts at the top with nothing left over.
-    key(articleId) { Reader(vm, article, feed, hasNext = vm.nextArticle(ui, library) != null) }
+    key(article.id) { Reader(vm, article, feed, next) }
 }
 
 @Composable
-private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boolean) {
+private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, next: Long?) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val textSize by vm.preferences.textSize.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
@@ -163,7 +170,7 @@ private fun Reader(vm: AppViewModel, article: Article, feed: Feed?, hasNext: Boo
                     Icon(Icons.Unread, null, Modifier.size(18.dp), Palette.Strong)
                     Text("Mark unread", style = sans(14, 500, Palette.Strong))
                 }
-                if (hasNext) PillButton("Next article", height = 44, size = 14, icon = Icons.Forward, onClick = vm::openNextArticle)
+                if (next != null) PillButton("Next article", height = 44, size = 14, icon = Icons.Forward) { vm.openArticle(next, ui.queue, ui.queueFrom) }
             }
         }
     }

@@ -38,7 +38,7 @@ class SearchTest : ReaderTest() {
         }
     private val field get() = compose.onNodeWithTag("search_field")
 
-    private fun id(title: String) = repository.library.value.articles.first { it.title == title }.id
+    private fun id(title: String) = articles().first { it.title == title }.id
 
     private fun openSearch() {
         importFixtures()
@@ -128,7 +128,7 @@ class SearchTest : ReaderTest() {
         compose.onNodeWithText("When italics whisper").assertIsDisplayed()
         compose.onNodeWithText("Why plain text keeps outliving every app").assertDoesNotExist()
         // The opened article is now read, and the list did not move when that arrived.
-        compose.waitUntil(5000) { repository.library.value.articles.first { it.title == "When italics whisper" }.read }
+        compose.waitUntil(5000) { articles().first { it.title == "When italics whisper" }.read }
         compose.waitForIdle()
         compose.onNodeWithText("When italics whisper").assertIsDisplayed()
 
@@ -147,12 +147,12 @@ class SearchTest : ReaderTest() {
         search("never left", "1 article")
         compose.onNodeWithText("RSS never left").performClick()
         waitForText("Mark unread")
-        compose.waitUntil(5000) { repository.library.value.articles.first { it.title == "RSS never left" }.read }
+        compose.waitUntil(5000) { articles().first { it.title == "RSS never left" }.read }
         compose.onNodeWithText("Mark unread").performClick()
         waitForTag("search_field")
         field.assertTextContains("never left")
         compose.onNodeWithText("1 article").assertIsDisplayed()
-        compose.waitUntil(5000) { !repository.library.value.articles.first { it.title == "RSS never left" }.read }
+        compose.waitUntil(5000) { !articles().first { it.title == "RSS never left" }.read }
         compose.waitUntil(5000) {
             compose.onAllNodes(hasContentDescription("Unread"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
@@ -173,7 +173,7 @@ class SearchTest : ReaderTest() {
         waitForTag("search_field")
         field.assertTextContains("week")
         compose.onNodeWithText("2 articles").assertIsDisplayed()
-        compose.waitUntil(5000) { repository.library.value.articles.none { !it.read && it.title in setOf("A week with a paper calendar", "Slow software, fast trains") } }
+        compose.waitUntil(5000) { articles().none { !it.read && it.title in setOf("A week with a paper calendar", "Slow software, fast trains") } }
     }
 
     @Test fun closingSearchAndOpeningItAgainStartsEmpty() {

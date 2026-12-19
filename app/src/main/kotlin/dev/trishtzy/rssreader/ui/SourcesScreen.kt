@@ -49,7 +49,7 @@ import dev.trishtzy.rssreader.data.isInsecure
 /** "7 feeds in 3 folders". Only folders that hold a feed count, to match the list below. */
 fun sourcesSummary(feeds: Int, folders: Int) = when (feeds) {
     0 -> "No feeds yet"
-    else -> "$feeds ${if (feeds == 1) "feed" else "feeds"} in $folders ${if (folders == 1) "folder" else "folders"}"
+    else -> "${grouped(feeds)} ${if (feeds == 1) "feed" else "feeds"} in $folders ${if (folders == 1) "folder" else "folders"}"
 }
 
 @Composable
@@ -59,10 +59,14 @@ fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
     val groups = remember(library.folders, library.feeds) {
         library.folders.map { folder -> folder to library.feeds.filter { it.folder == folder } }.filter { it.second.isNotEmpty() }
     }
-    val unread = remember(library.articles) { library.articles.filter { !it.read }.groupingBy { it.feedId }.eachCount() }
+    val unread = library.unread
+    val refreshing by vm.repository.refreshing.collectAsStateWithLifecycle()
     val pickers = rememberOpmlPickers(vm)
 
-    ScreenHeader("Sources", sourcesSummary(library.feeds.size, groups.size), bottom = 12) {
+    // Counting is only worth showing when there are enough feeds for a refresh to take a while.
+    val summary = refreshing?.takeIf { it.total >= COUNT_FROM }?.let { "Refreshing ${grouped(it.done)} of ${grouped(it.total)} feeds" }
+        ?: sourcesSummary(library.feeds.size, groups.size)
+    ScreenHeader("Sources", summary, bottom = 12) {
         IconAction(Icons.Add, "Add a feed", Modifier.background(Palette.Ink, CircleShape), Palette.White, onClick = vm::showAddFeed)
         Box {
             var open by remember { mutableStateOf(false) }
@@ -76,12 +80,7 @@ fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
             )
         }
     }
-    if (ui.refreshing) {
-        LinearProgressIndicator(
-            Modifier.fillMaxWidth().height(1.dp).semantics { contentDescription = "Refreshing" },
-            color = Palette.Accent, trackColor = Palette.Line,
-        )
-    } else Hairline()
+    RefreshLine(vm)
 
     if (library.feeds.isEmpty()) {
         EmptyState("Follow your first site", "Add a blog or news site and its new posts will be waiting for you in Today.") {
@@ -95,7 +94,7 @@ fun SourcesScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
                 }
                 Text("All articles", Modifier.weight(1f), style = sans(16, 600))
                 Text(
-                    "${unread.values.sum()}", Modifier.semantics { contentDescription = "${unread.values.sum()} unread" },
+                    grouped(unread.values.sum()), Modifier.semantics { contentDescription = "${grouped(unread.values.sum())} unread" },
                     style = sans(14, 500, Palette.Strong),
                 )
             }
@@ -144,7 +143,7 @@ private fun FeedRow(feed: Feed, unread: Int, folders: List<String>, vm: AppViewM
             Alignment.Center,
         ) {
             Text(
-                "$unread", Modifier.semantics { contentDescription = "$unread unread" },
+                grouped(unread), Modifier.semantics { contentDescription = "${grouped(unread)} unread" },
                 style = sans(12, 600, if (unread > 0) Palette.AccentText else Palette.Muted, 1.0),
             )
         }
@@ -220,3 +219,17 @@ internal fun ReaderDialog(
     title = { Text(title, style = sans(20, 600, line = 1.3)) },
     text = content, containerColor = Palette.White,
 )
+
+private const val COUNT_FROM = 20
+
+/** The line under a header: a hairline, or a moving one for as long as feeds are being refreshed. */
+@Composable
+fun RefreshLine(vm: AppViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    if (ui.refreshing) {
+        LinearProgressIndicator(
+            Modifier.fillMaxWidth().height(1.dp).semantics { contentDescription = "Refreshing" },
+            color = Palette.Accent, trackColor = Palette.Line,
+        )
+    } else Hairline()
+}

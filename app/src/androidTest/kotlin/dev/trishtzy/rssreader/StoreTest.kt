@@ -3,6 +3,7 @@ package dev.trishtzy.rssreader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.trishtzy.rssreader.data.ParsedFeed
 import dev.trishtzy.rssreader.data.ParsedItem
+import dev.trishtzy.rssreader.data.Selection
 import dev.trishtzy.rssreader.data.Store
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -21,6 +22,9 @@ class StoreTest : ReaderTest() {
 
     private fun feed(items: List<ParsedItem>) = ParsedFeed("Example", "https://example.com", items)
     private fun subscribe() = store.addFeed("https://example.com/feed.xml", "https://example.com", "Example", "Tech")!!
+
+    /** The saved articles kept from feeds since unsubscribed. */
+    private fun Store.kept() = feeds(removed = true).map { it.id }.let { removed -> articles(Selection.Saved).filter { it.feedId in removed } }
 
     @After fun close() {
         store.close()
@@ -72,9 +76,9 @@ class StoreTest : ReaderTest() {
         assertEquals(emptyList<String>(), store.articles().map { it.title })
         assertEquals(emptyList<String>(), store.feeds().map { it.title })
         assertEquals(emptyList<Long>(), store.feedStates().map { it.id })
-        assertEquals(listOf("a"), store.articles(removed = true).map { it.title })
+        assertEquals(listOf("a"), store.kept().map { it.title })
         assertEquals(listOf("Example"), store.feeds(removed = true).map { it.title })
-        assertEquals("<p>a</p>", store.html(store.articles(removed = true).single().id))
+        assertEquals("<p>a</p>", store.html(store.kept().single().id))
     }
 
     @Test fun unsavingAnArticleFromAnUnsubscribedFeedDeletesIt() {
@@ -86,10 +90,10 @@ class StoreTest : ReaderTest() {
         store.removeFeed(id)
 
         store.setSaved(a.id, false)
-        assertEquals(listOf("b"), store.articles(removed = true).map { it.title })
+        assertEquals(listOf("b"), store.kept().map { it.title })
         assertEquals(1, store.feeds(removed = true).size)
         store.setSaved(b.id, false)
-        assertEquals(0, store.articles(removed = true).size)
+        assertEquals(0, store.kept().size)
         assertEquals(0, store.feeds(removed = true).size)
     }
 
@@ -137,10 +141,14 @@ class StoreTest : ReaderTest() {
         try {
             assertEquals(listOf("Example"), upgraded.feeds().map { it.title })
             assertEquals(listOf("a"), upgraded.articles().map { it.title })
+            val indexes = upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE type = 'index'", null)
+                .use { found -> buildList { while (found.moveToNext()) add(found.getString(0)) } }
+            assertTrue(indexes.containsAll(listOf("articles_by_feed", "articles_unread", "articles_saved")))
+            assertEquals(mapOf(1L to 1), upgraded.unread())
             upgraded.setFullCopy(upgraded.articles().single().id, "<p>The whole page</p>")
             upgraded.setArchiveUrl(upgraded.articles().single().id, "https://web.archive.org/web/2026/a")
             upgraded.removeFeed(1)
-            val kept = upgraded.articles(removed = true).single()
+            val kept = upgraded.kept().single()
             assertEquals(listOf("a", "https://web.archive.org/web/2026/a"), listOf(kept.title, kept.archiveUrl))
             assertTrue(kept.fullCopy)
             assertEquals("<p>The whole page</p>", upgraded.html(kept.id))
@@ -198,5 +206,72 @@ class StoreTest : ReaderTest() {
 
     private companion object {
         const val NAMED = "store-test.db"
+    }
+
+    @Test fun listsAreReadByFolderFeedAndSavedAPageAtATime() {
+        val tech = subscribe()
+        val design = store.addFeed("https://example.com/design.xml", "", "Design notes", "Design")!!
+        store.saveArticles(tech, feed(List(5) { item("t$it", now - it * 10) }), null, null, now)
+        store.saveArticles(design, feed(List(3) { item("d$it", now - it * 10 - 5) }), null, null, now)
+        store.setSaved(store.articles().first { it.title == "d2" }.id, true)
+        store.setRead(store.articles(Selection.OneFeed(tech)).map { it.id }, true)
+
+        assertEquals(listOf("t0", "d0", "t1"), store.articles(Selection.All, 3).map { it.title })
+        assertEquals(listOf("d0", "d1", "d2"), store.articles(Selection.Folder("Design")).map { it.title })
+        assertEquals(listOf("t0", "t1"), store.articles(Selection.OneFeed(tech), 2).map { it.title })
+        assertEquals(listOf("d2"), store.articles(Selection.Saved).map { it.title })
+        assertEquals(mapOf(design to 3), store.unread())
+        assertEquals(3, store.unreadIds(Selection.All).size)
+        assertEquals(0, store.unreadIds(Selection.Folder("Tech")).size)
+        assertEquals(1, store.savedCount())
+        assertEquals("d1", store.article(store.articles().first { it.title == "d1" }.id)?.title)
+
+        // Next article can carry on past the rows a list has read: t1 follows d0 in everything, d1 in its folder.
+        fun id(title: String) = store.articles().first { it.title == title }.id
+        assertEquals(id("t1"), store.after(Selection.All, id("d0")))
+        assertEquals(id("d1"), store.after(Selection.Folder("Design"), id("d0")))
+        assertEquals(null, store.after(Selection.Folder("Design"), id("d2")))
+        assertEquals(null, store.after(Selection.Saved, id("d2")))
+
+        // Unsubscribed, the saved article is still listed as saved, and counted as stored, but nowhere else.
+        store.removeFeed(design)
+        assertEquals(listOf("d2"), store.articles(Selection.Saved).map { it.title })
+        assertEquals(5, store.articles(Selection.All).size)
+        assertEquals(6, store.articles(Selection.Everything).size)
+        assertEquals(emptyMap<Long, Int>(), store.unread())
+    }
+
+    @Test fun scanningHandsOverEveryArticleNewestFirstUntilStopped() {
+        val id = subscribe()
+        // More than one page, with many sharing a date, which is where reading in pages could skip or repeat.
+        store.saveArticles(id, feed(List(4500) { item("a$it", now - it / 100) }), null, null, now)
+        val seen = ArrayList<Long>()
+        store.scan { seen.add(it.id) }
+        assertEquals(store.articles().map { it.id }, seen)
+
+        var count = 0
+        store.scan { ++count < 10 }
+        assertEquals(10, count)
+    }
+
+    @Test fun manyArticlesAreMarkedAndFoundAtOnce() {
+        val id = subscribe()
+        store.saveArticles(id, feed(List(1200) { item("a$it", now - it) }), null, null, now)
+        val ids = store.articles().map { it.id }
+        store.setRead(ids, true)
+        assertEquals(emptyMap<Long, Int>(), store.unread())
+        assertEquals(ids.toSet(), store.existing(ids + listOf(-5L)))
+    }
+
+    @Test fun anAnswerForAFeedUnsubscribedMeanwhileIsDropped() {
+        val id = subscribe()
+        store.saveArticles(id, feed(listOf(item("a", now))), null, null, now)
+        store.setSaved(store.articles().single().id, true)
+        store.removeFeed(id)
+
+        assertFalse(store.saveArticles(id, feed(listOf(item("a", now), item("late", now))), null, null, now))
+        assertEquals(listOf("a"), store.articles(Selection.Everything).map { it.title })
+        // Nor for a feed that is gone altogether.
+        assertFalse(store.saveArticles(999, feed(listOf(item("late", now))), null, null, now))
     }
 }

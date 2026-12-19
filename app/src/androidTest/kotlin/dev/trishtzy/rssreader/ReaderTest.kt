@@ -7,7 +7,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.trishtzy.rssreader.data.Article
 import dev.trishtzy.rssreader.data.Repository
+import dev.trishtzy.rssreader.data.Selection
 import dev.trishtzy.rssreader.data.Store
 import dev.trishtzy.rssreader.data.UrlConnectionHttp
 import kotlinx.coroutines.runBlocking
@@ -46,7 +48,13 @@ abstract class ReaderTest {
         waitForTag("tab_today")
     }
 
-    protected fun importFixtures(): Int = runBlocking { repository.importOpml(URL("$BASE/feeds.opml").readBytes()) }
+    /** Subscribes to the design's seven feeds and fetches them. */
+    protected fun importFixtures(): Int = runBlocking {
+        repository.importOpml(URL("$BASE/feeds.opml").readBytes()).also { repository.refresh() }
+    }
+
+    /** The articles of subscribed feeds, newest first, unless another [selection] is asked for. */
+    protected fun articles(selection: Selection = Selection.All): List<Article> = runBlocking { repository.articles(selection) }
 
     protected fun fixture(name: String) {
         val connection = URL("$BASE/__scenario?name=$name").openConnection() as HttpURLConnection

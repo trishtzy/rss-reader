@@ -10,28 +10,36 @@ fun fold(text: String): String =
     (if (text.all { it.code < 128 }) text else marks.replace(Normalizer.normalize(text, Normalizer.Form.NFD), ""))
         .lowercase(Locale.ROOT)
 
+/** What a search found: the best [articles], and whether more matched than are listed. */
+class Found(val articles: List<Article>, val more: Boolean)
+
 /**
- * Everything stored, folded once so each keystroke only compares text.
- * Building and searching both take time with thousands of articles, so do them off the main thread.
+ * Articles where every word of [query] appears in the title, excerpt, author or feed name, in any order.
+ * Those with every word in the title come first. Each group keeps the order [scan] gives, newest first.
+ * [scan] hands over every stored article until told to stop, so that a large library is never held at once.
+ * This reads everything, so run it off the main thread.
  */
-class SearchIndex(library: Library) {
-    private class Entry(val article: Article, val title: String, val rest: String)
-
-    private val entries = library.everyFeed.associate { it.id to fold(it.title) }.let { feeds ->
-        library.everyArticle.map {
-            Entry(it, fold(it.title), fold("${it.excerpt}\n${it.author}") + "\n" + feeds[it.feedId].orEmpty())
+fun search(query: String, feeds: List<Feed>, limit: Int, scan: ((Article) -> Boolean) -> Unit): Found {
+    val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return Found(emptyList(), false)
+    val names = feeds.associate { it.id to fold(it.title) }
+    val inTitle = ArrayList<Article>()
+    val elsewhere = ArrayList<Article>()
+    var total = 0
+    scan { article ->
+        val title = fold(article.title)
+        if (words.all { it in title }) {
+            total++
+            if (inTitle.size < limit) inTitle += article
+        } else {
+            val rest = fold("${article.excerpt}\n${article.author}") + "\n" + names[article.feedId].orEmpty()
+            if (words.all { it in title || it in rest }) {
+                total++
+                if (elsewhere.size < limit) elsewhere += article
+            }
         }
+        // Once the list is full of title matches, nothing later can change it.
+        inTitle.size < limit || total <= limit
     }
-
-    /**
-     * Articles where every word of [query] appears in the title, excerpt, author or feed name, in any order.
-     * Those with every word in the title come first. Each group keeps the library's order, newest first.
-     */
-    fun find(query: String): List<Article> {
-        val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
-        val (inTitle, elsewhere) = entries.filter { entry -> words.all { it in entry.title || it in entry.rest } }
-            .partition { entry -> words.all { it in entry.title } }
-        return (inTitle + elsewhere).map { it.article }
-    }
+    return Found((inTitle + elsewhere).take(limit), total > limit)
 }

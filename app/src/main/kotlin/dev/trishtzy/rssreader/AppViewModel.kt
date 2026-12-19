@@ -11,6 +11,7 @@ import dev.trishtzy.rssreader.data.Library
 import dev.trishtzy.rssreader.data.Opml
 import dev.trishtzy.rssreader.data.Published
 import dev.trishtzy.rssreader.data.Repository
+import dev.trishtzy.rssreader.data.Selection
 import dev.trishtzy.rssreader.data.Snapshot
 import dev.trishtzy.rssreader.ui.SearchState
 import dev.trishtzy.rssreader.ui.Tab
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,9 +40,13 @@ data class UiState(
     val feedId: Long? = null,
     /** The list the open article came from, so Next article follows the order on screen. */
     val queue: List<Long> = emptyList(),
+    /** The list [queue] is the first part of, when it had more to read. Next article carries on into it. */
+    val queueFrom: Selection? = null,
     /** Set while search is open, also underneath an article opened from it, so closing the article returns to it. */
     val search: SearchState? = null,
+    /** A refresh is running. [refreshingShown] is true until the feeds on screen have been fetched. */
     val refreshing: Boolean = false,
+    val refreshingShown: Boolean = false,
     /** Shown once in a snackbar. */
     val message: String? = null,
 )
@@ -71,29 +77,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun showFolder(folder: String?, tab: Tab = Tab.Today) {
         preferences.todayFolder = folder
         state.update { it.copy(tab = tab, folder = folder, feedId = null) }
+        preferShown()
     }
 
     fun showFeed(feedId: Long) {
         preferences.todayFolder = null
         state.update { it.copy(tab = Tab.Today, folder = null, feedId = feedId) }
+        preferShown()
+    }
+
+    /** What Today lists: one feed, one folder, or everything. A feed that has since been removed counts as no filter. */
+    fun selection(ui: UiState, library: Library): Selection = when {
+        library.feeds.any { it.id == ui.feedId } -> Selection.OneFeed(ui.feedId!!)
+        ui.folder != null -> Selection.Folder(ui.folder)
+        else -> Selection.All
+    }
+
+    /** The feeds behind what Today lists, which a refresh fetches first. Empty when that is all of them. */
+    private fun shownFeeds(): Set<Long> = selection(state.value, library.value)
+        .takeIf { it != Selection.All }?.let { shown -> library.value.feedsOf(shown).mapTo(HashSet()) { it.id } }.orEmpty()
+
+    // A refresh already running turns to what is now on screen.
+    private fun preferShown() {
+        if (state.value.refreshing) repository.prefer(shownFeeds())
     }
     fun showAddFeed() = state.update { it.copy(overlay = Overlay.AddFeed) }
     /** Always starts a new, empty search. */
     fun showSearch() = state.update { it.copy(overlay = Overlay.Search, search = SearchState()) }
 
-    fun openArticle(id: Long, queue: List<Long>) {
-        state.update { it.copy(overlay = Overlay.Reader(id), queue = queue) }
+    fun openArticle(id: Long, queue: List<Long>, from: Selection? = null) {
+        state.update { it.copy(overlay = Overlay.Reader(id), queue = queue, queueFrom = from) }
         setRead(listOf(id), true)
-    }
-
-    /** Where Next article leads from the open one, or null on the last article. */
-    fun nextArticle(ui: UiState, library: Library): Long? {
-        val reader = ui.overlay as? Overlay.Reader ?: return null
-        return nextInQueue(ui.queue, reader.articleId, library.everyArticle.mapTo(HashSet()) { it.id })
-    }
-
-    fun openNextArticle() {
-        nextArticle(state.value, library.value)?.let { openArticle(it, state.value.queue) }
     }
 
     fun markUnreadAndClose(id: Long) {
@@ -115,19 +129,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (state.value.tab != Tab.Today) state.update { it.copy(tab = Tab.Today) } else showFolder(null)
     }
 
-    /** Failures are always reported. [done] is shown when every feed was reached, for callers with no other sign of it. */
+    /**
+     * Failures are always reported. [done] is shown when every feed was reached, for callers with no other sign of it.
+     * Asking again while a refresh runs brings in feeds added since and moves the ones on screen to the front.
+     */
     fun refresh(done: String? = null) {
-        if (state.value.refreshing || library.value.feeds.isEmpty()) return
-        state.update { it.copy(refreshing = true) }
+        if (library.value.feeds.isEmpty()) return
+        state.update { it.copy(refreshing = true, refreshingShown = true) }
         viewModelScope.launch {
-            val failed = repository.refresh()
+            val failed = repository.refresh(shownFeeds()) { state.update { it.copy(refreshingShown = false) } }
+            if (failed == null) {
+                // The refresh already running took this over, and reports its own failures.
+                repository.refreshing.first { it == null }
+                state.update { if (repository.refreshing.value == null) it.copy(refreshing = false, refreshingShown = false) else it }
+                return@launch
+            }
             val message = when (failed) {
                 0 -> done
                 library.value.feeds.size -> "Couldn't refresh. Check your connection."
                 1 -> "1 feed couldn't be refreshed"
                 else -> "$failed feeds couldn't be refreshed"
             }
-            state.update { it.copy(refreshing = false, message = message ?: it.message) }
+            state.update { it.copy(refreshing = false, refreshingShown = false, message = message ?: it.message) }
         }
     }
 
@@ -188,6 +211,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         // New feeds are worth looking at, so Add a feed steps aside for them.
         state.update { it.copy(message = message, overlay = it.overlay.takeIf { o -> added == 0 || o != Overlay.AddFeed }) }
+        // Their articles arrive as each feed answers. Nothing waits for the last one.
+        if (added > 0) refresh()
     }
 
     fun exportOpml(uri: Uri) = launch {
@@ -225,10 +250,4 @@ fun importMessage(listed: Int, added: Int) = when {
     added == 0 -> if (listed == 1) "That feed is already in your sources" else "All $listed feeds are already in your sources"
     added == 1 -> "1 feed added"
     else -> "$added feeds added"
-}
-
-/** The id after [current] in the queue, skipping articles that no longer exist. */
-fun nextInQueue(queue: List<Long>, current: Long, existing: Set<Long>): Long? {
-    val at = queue.indexOf(current)
-    return if (at < 0) null else queue.drop(at + 1).firstOrNull { it in existing }
 }

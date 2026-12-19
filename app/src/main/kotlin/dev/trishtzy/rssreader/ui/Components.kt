@@ -116,7 +116,7 @@ fun FolderChip(label: String, selected: Boolean, modifier: Modifier = Modifier, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = sans(14, 500, if (selected) Palette.White else Palette.Strong), maxLines = 1)
-        if (count > 0) Text("$count", style = sans(12, 500, if (selected) Palette.ChipCount else Palette.Faint))
+        if (count > 0) Text(grouped(count), style = sans(12, 500, if (selected) Palette.ChipCount else Palette.Faint))
     }
 }
 

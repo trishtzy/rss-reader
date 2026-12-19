@@ -67,7 +67,7 @@ class InsecureFeedTest : ReaderTest() {
         waitForText("Subscribed to Old Blog")
         waitForText("Not secure · old.example")
         assertEquals("http://old.example/feed", library.feeds.single().url)
-        assertEquals(1, library.articles.size)
+        assertEquals(1, articles().size)
     }
 
     @Test fun aFailedFeedCanBeSwitchedAfterAsking() {
@@ -90,7 +90,7 @@ class InsecureFeedTest : ReaderTest() {
         waitForText("Connected to Old Blog")
         waitForText("Not secure · old.example")
         assertEquals("http://old.example/feed", library.feeds.single().url)
-        assertEquals("A post from 2012", library.articles.single().title)
+        assertEquals("A post from 2012", articles().single().title)
         assertEquals("The secure address is tried first", listOf("https://old.example/feed", "http://old.example/feed"), asked.toList())
 
         // Once switched, there is nothing more to offer.

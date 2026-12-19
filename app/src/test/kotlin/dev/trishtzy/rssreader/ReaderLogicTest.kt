@@ -8,6 +8,7 @@ import dev.trishtzy.rssreader.ui.isWebLink
 import dev.trishtzy.rssreader.ui.readMinutes
 import dev.trishtzy.rssreader.ui.readerBlocks
 import dev.trishtzy.rssreader.ui.readerLinks
+import dev.trishtzy.rssreader.data.nextInQueue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,11 +85,11 @@ class ReaderLogicTest {
 
     @Test fun nextFollowsTheQueueAndSkipsMissingArticles() {
         val queue = listOf(5L, 3L, 9L, 1L)
-        assertEquals(3L, nextInQueue(queue, 5, setOf(5, 3, 9, 1)))
-        assertEquals(1L, nextInQueue(queue, 3, setOf(5, 3, 1)))
-        assertNull(nextInQueue(queue, 1, setOf(5, 3, 9, 1)))
-        assertNull(nextInQueue(queue, 9, setOf(5, 3, 9)))
-        assertNull(nextInQueue(queue, 7, setOf(5, 3, 9, 1)))
-        assertNull(nextInQueue(emptyList(), 5, setOf(5)))
+        assertEquals(3L, nextInQueue(queue, 5) { ids -> ids.filter { it in setOf<Long>(5, 3, 9, 1) }.toSet() })
+        assertEquals(1L, nextInQueue(queue, 3) { ids -> ids.filter { it in setOf<Long>(5, 3, 1) }.toSet() })
+        assertNull(nextInQueue(queue, 1) { ids -> ids.filter { it in setOf<Long>(5, 3, 9, 1) }.toSet() })
+        assertNull(nextInQueue(queue, 9) { ids -> ids.filter { it in setOf<Long>(5, 3, 9) }.toSet() })
+        assertNull(nextInQueue(queue, 7) { ids -> ids.filter { it in setOf<Long>(5, 3, 9, 1) }.toSet() })
+        assertNull(nextInQueue(emptyList(), 5) { ids -> ids.filter { it in setOf<Long>(5) }.toSet() })
     }
 }

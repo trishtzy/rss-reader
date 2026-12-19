@@ -2,32 +2,57 @@ package dev.trishtzy.rssreader.data
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
+/**
+ * What the app knows without reading articles: the feeds, and counts. Articles are read a page at a time
+ * through [Repository.articles], because a large library holds far too many to keep in memory.
+ */
 data class Library(
     val folders: List<String> = emptyList(),
     val feeds: List<Feed> = emptyList(),
-    val articles: List<Article> = emptyList(),
     val loaded: Boolean = false,
     /** Feeds no longer subscribed to that saved articles came from. Not shown in Sources or refreshed. */
     val keptFeeds: List<Feed> = emptyList(),
-    /** Saved articles from [keptFeeds]. They appear in Saved and in search, never in Today. */
-    val keptArticles: List<Article> = emptyList(),
+    /** Unread articles per subscribed feed. Feeds with none are left out. */
+    val unread: Map<Long, Int> = emptyMap(),
+    val saved: Int = 0,
+    /** Whether anything is stored at all, including saved articles from feeds since unsubscribed. */
+    val hasArticles: Boolean = false,
+    /** Goes up with every change, so a list knows to read its articles again. */
+    val revision: Long = 0,
 ) {
-    /** Every stored article, newest first, including saved ones from feeds since unsubscribed. */
-    val everyArticle: List<Article>
-        get() = if (keptArticles.isEmpty()) articles else (articles + keptArticles).sortedByDescending { it.publishedAt }
     val everyFeed: List<Feed> get() = feeds + keptFeeds
+
+    /** The feeds a selection draws from. */
+    fun feedsOf(selection: Selection): List<Feed> = when (selection) {
+        is Selection.Folder -> feeds.filter { it.folder == selection.name }
+        is Selection.OneFeed -> feeds.filter { it.id == selection.id }
+        else -> feeds
+    }
+
+    fun unread(selection: Selection): Int = feedsOf(selection).sumOf { unread[it.id] ?: 0 }
 }
+
+/** The id after [current] in the queue, skipping articles that no longer exist. [existing] picks those out of a few ids. */
+fun nextInQueue(queue: List<Long>, current: Long, existing: (List<Long>) -> Set<Long>): Long? {
+    val at = queue.indexOf(current)
+    return if (at < 0) null else queue.drop(at + 1).chunked(100).firstNotNullOfOrNull { ids ->
+        existing(ids).let { stored -> ids.firstOrNull { it in stored } }
+    }
+}
+
+/** How far a running refresh has come. */
+data class Refreshing(val done: Int, val total: Int)
 
 /** How a feed answered when asked to connect without encryption. */
 enum class Connection { Secure, Insecure, Failed }
@@ -49,9 +74,39 @@ class Repository(
     private val images: SavedImages? = null,
     private val archive: Archive = WaybackMachine(),
     private val pollEvery: Long = 5_000,
+    /** How many feeds are fetched at once, and how many of those from one site. */
+    private val workers: Int = 12,
+    private val perHost: Int = 3,
+    /** While a refresh runs, what it has brought so far is shown this often. */
+    private val showEvery: Long = 1_500,
 ) {
     private val state = MutableStateFlow(Library())
     val library: StateFlow<Library> = state
+    private val progress = MutableStateFlow<Refreshing?>(null)
+    /** Null when no refresh is running. */
+    val refreshing: StateFlow<Refreshing?> = progress
+    private var plan: RefreshPlan? = null
+    private val planLock = Any()
+
+    /** The newest [limit] articles of [selection]. */
+    suspend fun articles(selection: Selection, limit: Int = -1): List<Article> =
+        withContext(Dispatchers.IO) { store.articles(selection, limit) }
+
+    suspend fun article(id: Long): Article? = withContext(Dispatchers.IO) { store.article(id) }
+
+    /**
+     * Where Next article leads from [current], or null on the last one. [queue] is the part of a list that had
+     * been read when the article was opened. Past its end, the rest of that list, [from], is asked for the next one.
+     */
+    suspend fun next(queue: List<Long>, current: Long, from: Selection? = null): Long? = withContext(Dispatchers.IO) {
+        nextInQueue(queue, current, store::existing) ?: from?.let { store.after(it, current) }
+    }
+
+    suspend fun search(query: String, limit: Int): Found = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        // Stops reading as soon as the answer is no longer wanted, such as when another letter is typed.
+        search(query, state.value.everyFeed, limit) { each -> store.scan { context.isActive && each(it) } }
+    }
 
     suspend fun load() = change { }
 
@@ -65,16 +120,12 @@ class Repository(
         true
     }
 
-    /** Returns how many feeds were new. */
-    suspend fun importOpml(bytes: ByteArray): Int {
-        val added = change {
-            Opml.parse(bytes).count { feed ->
-                val url = normalizeInput(feed.url) ?: return@count false
-                store.addFeed(url, feed.siteUrl, feed.title.ifEmpty { hostOf(url) }, feed.folder.ifEmpty { "Other" }) != null
-            }
+    /** Returns how many feeds were new. They have no articles until the next [refresh]. */
+    suspend fun importOpml(bytes: ByteArray): Int = change {
+        Opml.parse(bytes).count { feed ->
+            val url = normalizeInput(feed.url) ?: return@count false
+            store.addFeed(url, feed.siteUrl, feed.title.ifEmpty { hostOf(url) }, feed.folder.ifEmpty { "Other" }) != null
         }
-        if (added > 0) refresh()
-        return added
     }
 
     /**
@@ -94,15 +145,79 @@ class Repository(
 
     fun exportOpml(): String = Opml.write(state.value.feeds)
 
-    /** Refreshes every feed and returns how many could not be reached. */
-    suspend fun refresh(): Int = withContext(Dispatchers.IO) {
-        val limit = Semaphore(6)
-        val results = coroutineScope {
-            store.feedStates().map { feed -> async { limit.withPermit { refreshFeed(feed) } } }.awaitAll()
+    /**
+     * Refreshes every feed, those in [first] before the rest, and returns how many could not be reached.
+     * What has arrived is shown as it goes. [onShown] is called once the feeds in [first] are done and listed,
+     * or with [first] empty, each time more is listed: the wait for something new is over, though the refresh
+     * goes on. It may be called more than once. While a refresh is already running this joins it instead:
+     * feeds subscribed since are added, [first] moves to the front, and null is returned at once.
+     */
+    suspend fun refresh(first: Set<Long> = emptySet(), onShown: () -> Unit = {}): Int? = withContext(Dispatchers.IO) {
+        val plan = synchronized(planLock) {
+            plan?.let {
+                it.add(store.feedStates())
+                it.prefer(first)
+                return@withContext null
+            }
+            RefreshPlan(store.feedStates(), first, perHost).also { plan = it }
         }
-        load()
-        results.count { !it }
+        var failed = 0
+        try {
+            coroutineScope {
+                // Null is the tick of a clock: time to list what has arrived, even while slow feeds are still out.
+                val fetched = Channel<Pair<FeedState, Boolean>?>(Channel.UNLIMITED)
+                val clock = launch {
+                    while (true) {
+                        delay(showEvery)
+                        fetched.send(null)
+                    }
+                }
+                var active = 0
+                var unseen = false
+                while (true) {
+                    while (active < workers) {
+                        val feed = plan.take() ?: break
+                        active++
+                        launch { fetched.send(feed to refreshFeed(feed)) }
+                    }
+                    progress.value = Refreshing(plan.finished, plan.total)
+                    if (active == 0) {
+                        if (synchronized(planLock) { plan.isEmpty.also { if (it) this@Repository.plan = null } }) break
+                        // Feeds joined between the last look and that check. Nothing is running, so look again, not wait.
+                        continue
+                    }
+                    val answer = fetched.receive()
+                    if (answer == null) {
+                        if (unseen) {
+                            load()
+                            unseen = false
+                            if (plan.everything) onShown()
+                        }
+                        continue
+                    }
+                    val (feed, reached) = answer
+                    active--
+                    plan.done(feed)
+                    if (!reached) failed++
+                    unseen = true
+                    if (plan.preferredDone()) {
+                        load()
+                        unseen = false
+                        onShown()
+                    }
+                }
+                clock.cancel()
+                if (unseen) load()
+            }
+        } finally {
+            synchronized(planLock) { if (this@Repository.plan === plan) this@Repository.plan = null }
+            progress.value = null
+        }
+        failed
     }
+
+    /** Moves these feeds to the front of a running refresh, such as when another folder is opened. */
+    fun prefer(first: Set<Long>) = synchronized(planLock) { plan?.prefer(first) }
 
     // One broken feed must not stop the others. Sources shows which one failed.
     private fun refreshFeed(feed: FeedState): Boolean = fetch(feed).onFailure { store.setFailed(feed.id, true) }.isSuccess
@@ -111,6 +226,7 @@ class Repository(
     private fun fetch(feed: FeedState): Result<String> = try {
         val result = http.get(feed.url, feed.etag, feed.lastModified)
         when (result.status) {
+            // A feed unsubscribed while its answer was on the way is not a failure. Nothing is stored for it.
             200 -> store.saveArticles(
                 feed.id, FeedParser.parse(result.body, result.url, result.charset),
                 result.etag, result.lastModified, System.currentTimeMillis(),
@@ -128,6 +244,11 @@ class Repository(
     suspend fun html(articleId: Long): String = withContext(Dispatchers.IO) { store.html(articleId) }
     suspend fun setRead(ids: Collection<Long>, read: Boolean) = change { store.setRead(ids, read) }
 
+    /** Marks everything unread in [selection] as read and returns what that was, so it can be undone. */
+    suspend fun markAllRead(selection: Selection): List<Long> = change {
+        store.unreadIds(selection).also { store.setRead(it, true) }
+    }
+
     suspend fun setSaved(id: Long, saved: Boolean) = change {
         store.setSaved(id, saved)
         if (!saved) images?.delete(id)
@@ -139,7 +260,7 @@ class Repository(
      * public snapshot, which sends the article's address there.
      */
     suspend fun snapshot(articleId: Long, publishWith: ArchiveKeys? = null): Snapshot = withContext(Dispatchers.IO) {
-        val article = state.value.everyArticle.firstOrNull { it.id == articleId } ?: return@withContext Snapshot()
+        val article = store.article(articleId) ?: return@withContext Snapshot()
         val feed = state.value.everyFeed.firstOrNull { it.id == article.feedId }
         val web = article.link.startsWith("http://", true) || article.link.startsWith("https://", true)
         val fullCopy = web && copyPage(article, feed)
@@ -208,10 +329,13 @@ class Repository(
 
     private suspend fun <T> change(block: () -> T): T = withContext(Dispatchers.IO) {
         val result = block()
-        synchronized(store) { state.value = Library(
-                store.folders(), store.feeds(), store.articles(), loaded = true,
-                keptFeeds = store.feeds(removed = true), keptArticles = store.articles(removed = true),
-            ) }
+        synchronized(store) {
+            state.value = Library(
+                store.folders(), store.feeds(), loaded = true, keptFeeds = store.feeds(removed = true),
+                unread = store.unread(), saved = store.savedCount(), hasArticles = store.hasArticles(),
+                revision = state.value.revision + 1,
+            )
+        }
         result
     }
 }

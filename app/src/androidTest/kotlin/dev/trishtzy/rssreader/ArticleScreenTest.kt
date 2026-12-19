@@ -31,6 +31,7 @@ import dev.trishtzy.rssreader.data.HttpResult
 import dev.trishtzy.rssreader.data.ParsedFeed
 import dev.trishtzy.rssreader.data.ParsedItem
 import dev.trishtzy.rssreader.data.Repository
+import dev.trishtzy.rssreader.data.Selection
 import dev.trishtzy.rssreader.data.Store
 import dev.trishtzy.rssreader.data.UrlConnectionHttp
 import dev.trishtzy.rssreader.data.longDate
@@ -51,7 +52,7 @@ class ArticleScreenTest : ReaderTest() {
         monitor?.let(instrumentation::removeMonitor)
     }
 
-    private fun article(title: String): Article = repository.library.value.articles.first { it.title == title }
+    private fun article(title: String): Article = articles().first { it.title == title }
 
     /** Opens an article as a list would, with the given titles as the queue. */
     private fun open(vararg queue: String) = scenario!!.onActivity { activity ->
@@ -221,10 +222,10 @@ class ArticleScreenTest : ReaderTest() {
             repository.subscribe(FeedCandidate("$BASE/feeds/signal-weekly.xml", ParsedFeed("Signal Weekly", "", listOf(old))), "Culture")
             // 304 Not Modified sends no articles, so nothing is parsed again and the old excerpt stays.
             assertEquals(0, repository.refresh())
-            assertEquals("Comments", repository.library.value.articles.single().excerpt)
+            assertEquals("Comments", repository.articles(Selection.Everything).single().excerpt)
             notModified = false
             repository.refresh()
-            assertEquals("", repository.library.value.articles.single().excerpt)
+            assertEquals("", repository.articles(Selection.Everything).single().excerpt)
         }
         store.close()
     }

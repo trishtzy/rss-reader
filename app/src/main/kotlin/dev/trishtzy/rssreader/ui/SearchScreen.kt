@@ -34,10 +34,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.trishtzy.rssreader.AppViewModel
-import dev.trishtzy.rssreader.data.Article
-import dev.trishtzy.rssreader.data.SearchIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import dev.trishtzy.rssreader.data.Article
 
 /**
  * What the search screen shows. It outlives the screen while an article opened from it is on top, so coming
@@ -48,6 +47,8 @@ class SearchState {
 
     /** The results on screen and the query they answer, which trails [query] while a search runs. */
     var results by mutableStateOf(emptyList<Article>())
+    /** Whether more articles matched than [results] lists. */
+    var more by mutableStateOf(false)
     var answered by mutableStateOf("")
     val list = LazyListState()
 }
@@ -61,16 +62,22 @@ fun SearchScreen(vm: AppViewModel) {
     val now = remember(state.results) { System.currentTimeMillis() }
     val query = state.query.trim()
 
-    // Indexing and matching run off the main thread, so typing stays smooth with thousands of articles.
-    var index by remember { mutableStateOf<SearchIndex?>(null) }
-    LaunchedEffect(library) { index = background { SearchIndex(library) } }
-    LaunchedEffect(index, query) {
-        val found = (index ?: return@LaunchedEffect).let { background { it.find(query) } }
-        // A new query starts at the top. The same query after a change, such as an article being read, stays put.
-        val fresh = state.answered != query
-        state.results = found
-        state.answered = query
-        if (fresh) state.list.scrollToItem(0)
+    // Matching reads every stored article off the main thread. It runs again after each change to the library,
+    // one run at a time, so a refresh that changes it often never starves the answer.
+    LaunchedEffect(query) {
+        vm.library.collect {
+            if (!it.loaded) return@collect
+            val found = vm.repository.search(query, MAX_RESULTS)
+            // Scrolling lays the list out, which must happen on the main thread. Compose tests run effects on their own.
+            withContext(Dispatchers.Main) {
+                // A new query starts at the top. The same query after a change, such as an article being read, stays put.
+                val fresh = state.answered != query
+                state.results = found.articles
+                state.more = found.more
+                state.answered = query
+                if (fresh) state.list.scrollToItem(0)
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
@@ -100,7 +107,7 @@ fun SearchScreen(vm: AppViewModel) {
                 else -> {
                     item {
                         Text(
-                            countLabel(results.size, "", "article", "articles"),
+                            if (state.more) "The first ${results.size} articles" else countLabel(results.size, "", "article", "articles"),
                             Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = sans(14, 500, Palette.Strong, 1.3),
                         )
                         Hairline()
@@ -115,9 +122,7 @@ fun SearchScreen(vm: AppViewModel) {
     }
 }
 
-/** Runs [block] off the main thread and returns on it, whichever dispatcher the caller uses. Compose tests use their own. */
-private suspend fun <T> background(block: () -> T): T =
-    withContext(Dispatchers.Main) { withContext(Dispatchers.Default) { block() } }
+private const val MAX_RESULTS = 300
 
 /** The shared text field, focused for a new search, with a clear button once there is something to clear. */
 @Composable

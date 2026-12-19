@@ -19,8 +19,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,25 +41,53 @@ import dev.trishtzy.rssreader.AppViewModel
 import dev.trishtzy.rssreader.data.Article
 import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.Library
+import dev.trishtzy.rssreader.data.Selection
 import dev.trishtzy.rssreader.data.relativeTime
-
-/** What Today lists: one feed, one folder, or everything when both are null. */
-fun Library.showing(folder: String?, feedId: Long?): List<Article> {
-    if (feedId != null) return articles.filter { it.feedId == feedId }
-    if (folder == null) return articles
-    val inFolder = feeds.filter { it.folder == folder }.map { it.id }.toSet()
-    return articles.filter { it.feedId in inFolder }
-}
+import java.util.Locale
 
 /** The folders that contain feeds, in their stored order, each with its unread count. */
 fun Library.folderChips(): List<Pair<String, Int>> = folders.filter { folder -> feeds.any { it.folder == folder } }
-    .map { folder -> folder to showing(folder, null).count { !it.read } }
+    .map { folder -> folder to unread(Selection.Folder(folder)) }
+
+/** The articles of one list, read a page at a time. */
+class Listing(
+    val selection: Selection,
+    /** Null until the first page has been read, so nothing is called empty too early. */
+    val articles: List<Article>?,
+    /** Whether there may be more than [articles]. */
+    val more: Boolean,
+    val loadMore: () -> Unit,
+)
+
+/**
+ * Reads [selection] again whenever the library changes, and further back when [Listing.loadMore] is called.
+ * One read finishes before the next starts, so a refresh that changes the library often never starves the list.
+ */
+@Composable
+fun rememberListing(vm: AppViewModel, selection: Selection): Listing {
+    // Kept while an article is open, so coming back deep in a list finds the same rows to return to.
+    var limit by rememberSaveable(selection) { mutableIntStateOf(PAGE) }
+    var read by remember { mutableStateOf<Triple<Selection, Int, List<Article>>?>(null) }
+    LaunchedEffect(selection, limit) {
+        vm.library.collect { if (it.loaded) read = Triple(selection, limit, vm.repository.articles(selection, limit)) }
+    }
+    // Another list's articles are never shown under this one's name.
+    val current = read?.takeIf { it.first == selection }
+    return Listing(selection, current?.third, current != null && current.third.size >= current.second) {
+        if (current != null && current.second == limit) limit += PAGE
+    }
+}
+
+private const val PAGE = 200
+
+/** A count as people write it: 12,480 rather than 12480. */
+fun grouped(count: Int): String = String.format(Locale.getDefault(), "%,d", count)
 
 /** "No saved articles", "1 article marked as read", "3 unread". */
 fun countLabel(count: Int, none: String, one: String, many: String = one) = when (count) {
     0 -> none
     1 -> "1 $one"
-    else -> "$count $many"
+    else -> "${grouped(count)} $many"
 }
 
 /**
@@ -63,22 +97,35 @@ fun countLabel(count: Int, none: String, one: String, many: String = one) = when
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArticleList(
-    vm: AppViewModel, articles: List<Article>, footer: String? = null, state: LazyListState = rememberLazyListState(),
+    vm: AppViewModel, listing: Listing, footer: String? = null, state: LazyListState = rememberLazyListState(),
     empty: @Composable () -> Unit,
 ) {
+    val articles = listing.articles.orEmpty()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
     val feeds = remember(library.feeds, library.keptFeeds) { library.everyFeed.associateBy { it.id } }
     val now = remember(articles) { System.currentTimeMillis() }
+
+    // Rows are keyed, so the list holds its place when a refresh brings articles in above. Someone at the
+    // very top is waiting for exactly those, so there the list follows them instead.
+    val newest = articles.firstOrNull()?.id
+    val shown = remember { longArrayOf(newest ?: -1) }
+    if (shown[0] != (newest ?: -1)) {
+        shown[0] = newest ?: -1
+        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0)
+    }
+    val nearEnd by remember(articles.size) {
+        derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= articles.size - 30 }
+    }
+    if (listing.more && nearEnd) LaunchedEffect(articles.size) { listing.loadMore() }
     val list = @Composable {
         LazyColumn(Modifier.fillMaxSize().testTag("articles"), state) {
-            if (articles.isEmpty()) item { empty() }
-            // No keys: a keyed list holds its place, which would hide refreshed articles above the first row.
-            items(articles) { article ->
-                ArticleRow(article, feeds[article.feedId], now) { vm.openArticle(article.id, articles.map { it.id }) }
+            if (listing.articles?.isEmpty() == true) item { empty() }
+            items(articles, { it.id }) { article ->
+                ArticleRow(article, feeds[article.feedId], now) { vm.openArticle(article.id, articles.map { it.id }, listing.selection) }
                 Hairline()
             }
-            if (footer != null && articles.isNotEmpty()) item {
+            if (footer != null && articles.isNotEmpty() && !listing.more) item {
                 Text(
                     footer, Modifier.fillMaxWidth().padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp),
                     style = sans(13, color = Palette.Faint).copy(textAlign = TextAlign.Center),
@@ -87,7 +134,7 @@ fun ArticleList(
         }
     }
     // Refreshing does nothing without feeds, which would leave the indicator hanging.
-    if (library.feeds.isEmpty()) list() else PullToRefreshBox(ui.refreshing, { vm.refresh() }, Modifier.fillMaxSize()) { list() }
+    if (library.feeds.isEmpty()) list() else PullToRefreshBox(ui.refreshingShown, { vm.refresh() }, Modifier.fillMaxSize()) { list() }
 }
 
 /** One article as Today, Saved and search list it. */

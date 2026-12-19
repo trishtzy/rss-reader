@@ -48,7 +48,7 @@ class AddFeedTest : ReaderTest() {
         waitForText("1 feed in 1 folder")
         compose.onNodeWithText("DESIGN").assertIsDisplayed()
         assertEquals("$BASE/feeds/low-tech-links.xml" to "Design", library.feeds.single().let { it.url to it.folder })
-        assertEquals(2, library.articles.size)
+        assertEquals(2, articles().size)
     }
 
     @Test fun saysWhenAnAddressHasNoFeed() {

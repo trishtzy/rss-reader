@@ -8,20 +8,32 @@ class SearchTest {
         Article(id, feedId, title, "", author, excerpt, -id, read, false)
 
     // Newest first, as the library keeps them.
-    private val library = Library(
-        feeds = listOf(Feed(1, "", "", "Low Tech Notes", "Tech", 0), Feed(2, "", "", "Señal Weekly", "Culture", 1)),
-        articles = listOf(
+    private val feeds = listOf(Feed(1, "", "", "Low Tech Notes", "Tech", 0), Feed(2, "", "", "Señal Weekly", "Culture", 1))
+    private val articles = listOf(
             article(1, 2, "Slow software, fast trains"),
             article(2, 1, "Why plain text keeps outliving every app", "Notes I wrote years ago still open everywhere.", "Mara Ellis"),
             article(3, 1, "A week with a paper calendar", "It never once asked me to update it.", "Mara Ellis", read = true),
             article(4, 2, "Crème brûlée at the café", "A plain recipe for a slow week.", "Zoë Ångström"),
             article(5, 1, "RSS never left", "Plain feeds, read every week."),
             article(6, 1, "A slow week"),
-        ),
     )
-    private val index = SearchIndex(library)
 
-    private fun find(query: String) = index.find(query).map { it.id }
+    private fun found(query: String, limit: Int = 100) = search(query, feeds, limit) { each -> articles.all(each) }
+    private fun find(query: String) = found(query).articles.map { it.id }
+
+    @Test fun listsOnlyTheBestWhenMoreMatchThanFit() {
+        // "week" matches five. The two title matches fill the list, so they are the ones kept.
+        assertEquals(listOf(3L, 6L), found("week", 2).articles.map { it.id })
+        assertEquals(true, found("week", 2).more)
+        assertEquals(false, found("week", 5).more)
+    }
+
+    @Test fun stopsReadingOnceNothingLaterCouldBeListed() {
+        var read = 0
+        search("a", feeds, 1) { each -> articles.all { read++; each(it) } }
+        // The first title match fills a list of one, and the second shows there are more. No later one could displace it.
+        assertEquals(2, read)
+    }
 
     @Test fun foldDropsCaseAndAccents() {
         assertEquals("creme brulee", fold("Crème BRÛLÉE"))

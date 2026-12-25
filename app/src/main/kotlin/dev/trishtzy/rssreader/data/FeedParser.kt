@@ -42,15 +42,17 @@ object FeedParser {
             val link = resolve(site.ifEmpty { url }, item.textOf("link").ifEmpty { permalink })
             val description = item.textOf("description")
             val body = item.textOf("content:encoded").ifEmpty { description }
+            val comments = resolve(site.ifEmpty { url }, item.textOf("comments"))
             item(
                 guid = guid?.value().orEmpty(),
                 title = item.textOf("title"),
                 link = link,
                 author = item.textOf("dc:creator").ifEmpty { item.textOf("author") },
-                html = withComments(body, resolve(site.ifEmpty { url }, item.textOf("comments")), link),
+                html = withComments(body, comments, link),
                 // Not the html, or the added Comments link would end the excerpt.
                 summary = description.ifEmpty { body },
                 date = parseDate(item.textOf("pubdate")) ?: parseDate(item.textOf("dc:date")),
+                comments = comments.takeIf { it.startsWith("http") && !sameAddress(it, link) },
             )
         }
         return ParsedFeed(plain(channel.textOf("title")).ifEmpty { hostOf(site.ifEmpty { url }) }, site, items)
@@ -77,6 +79,7 @@ object FeedParser {
 
     private fun item(
         guid: String, title: String, link: String, author: String, html: String, summary: String, date: Long?,
+        comments: String? = null,
     ): ParsedItem? {
         val excerpt = summary.ifEmpty { html }.let { if (onlyLinks(it)) "" else plain(it).take(400) }
         val cleanTitle = plain(title).ifEmpty { excerpt.take(90) }
@@ -89,6 +92,10 @@ object FeedParser {
             html = html,
             excerpt = excerpt,
             publishedAt = date,
+            // Only a body without an excerpt can be empty of words, and most have one, so few are parsed for this.
+            linkOnly = excerpt.isEmpty() && link.startsWith("http") &&
+                readerBlocks(ArticleBody.parse(html, link), cleanTitle, excerpt).isEmpty(),
+            commentsUrl = comments,
         )
     }
 

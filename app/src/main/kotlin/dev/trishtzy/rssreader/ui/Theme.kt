@@ -8,7 +8,6 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -45,27 +44,10 @@ object Palette {
 }
 
 @OptIn(ExperimentalTextApi::class)
-private fun variable(resource: Int, weight: Int, style: FontStyle = FontStyle.Normal, opticalSize: Float? = null): Font {
-    val settings = listOfNotNull(FontVariation.weight(weight), opticalSize?.let { FontVariation.Setting("opsz", it) })
-    return Font(resource, FontWeight(weight), style, variationSettings = FontVariation.Settings(*settings.toTypedArray()))
-}
+private fun variable(resource: Int, weight: Int): Font =
+    Font(resource, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
 
 private val Inter = FontFamily(listOf(400, 500, 600).map { variable(R.font.inter, it) })
-
-private val newsreaderSizes = mutableMapOf<Int, FontFamily>()
-
-/** Newsreader changes shape with size, as browsers do automatically, so each size gets its own family. */
-private fun newsreader(size: Int): FontFamily = newsreaderSizes.getOrPut(size) {
-    val optical = size.toFloat().coerceIn(6f, 72f)
-    FontFamily(
-        listOf(400, 500, 600).flatMap {
-            listOf(
-                variable(R.font.newsreader, it, opticalSize = optical),
-                variable(R.font.newsreader_italic, it, FontStyle.Italic, optical),
-            )
-        },
-    )
-}
 
 // CSS centres text in its line box and keeps the space above the first line. Compose trims it by default.
 private val cssLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
@@ -76,9 +58,9 @@ fun sans(size: Int, weight: Int = 400, color: Color = Palette.Ink, line: Double 
     lineHeight = line.em, letterSpacing = spacing.em, lineHeightStyle = cssLines,
 )
 
-/** Reading text: article titles and bodies. */
+/** Reading text: article titles and bodies. Set in the interface's typeface, so the app has one throughout. */
 fun serif(size: Int, weight: Int = 400, color: Color = Palette.Ink, line: Double = 1.6, spacing: Double = 0.0) = TextStyle(
-    fontFamily = newsreader(size), fontSize = size.sp, fontWeight = FontWeight(weight), color = color,
+    fontFamily = Inter, fontSize = size.sp, fontWeight = FontWeight(weight), color = color,
     lineHeight = line.em, letterSpacing = spacing.em, lineHeightStyle = cssLines,
 )
 

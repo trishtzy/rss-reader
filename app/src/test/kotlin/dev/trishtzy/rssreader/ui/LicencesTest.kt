@@ -17,9 +17,8 @@ class LicencesTest {
 
     @Test fun eachEntryPointsAtItsOwnLicence() {
         assertTrue("The Inter Project Authors" in text("Inter"))
-        assertTrue("The Newsreader Project Authors" in text("Newsreader"))
         assertTrue("Jonathan Hedley" in text("jsoup"))
-        listOf("Inter", "Newsreader").forEach { assertTrue("SIL OPEN FONT LICENSE Version 1.1" in text(it)) }
+        assertTrue("SIL OPEN FONT LICENSE Version 1.1" in text("Inter"))
         val apache = licences.filter { it.licence == "Apache License 2.0" }
         assertTrue(apache.map { it.name }.containsAll(listOf("AndroidX", "Coil", "OkHttp", "Kotlin coroutines")))
         apache.forEach { assertTrue("Apache License\n" in text(it.name) && "Version 2.0, January 2004" in text(it.name)) }

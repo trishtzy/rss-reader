@@ -26,6 +26,10 @@ data class Article(
     val fullCopy: Boolean = false,
     /** The public snapshot of the article on archive.org, when there is one. */
     val archiveUrl: String? = null,
+    /** Whether the feed sent a link and nothing to read, as Hacker News does. Lists open such an article in the browser. */
+    val linkOnly: Boolean = false,
+    /** Where the article is discussed, when the feed says. */
+    val commentsUrl: String? = null,
 )
 
 data class ParsedFeed(val title: String, val siteUrl: String, val items: List<ParsedItem>)
@@ -39,6 +43,8 @@ data class ParsedItem(
     val excerpt: String,
     /** Null when the feed gives no usable date. */
     val publishedAt: Long?,
+    val linkOnly: Boolean = false,
+    val commentsUrl: String? = null,
 )
 
 data class FeedCandidate(val url: String, val feed: ParsedFeed)

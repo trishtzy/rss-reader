@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,7 +32,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +47,7 @@ import dev.trishtzy.rssreader.data.Article
 import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.Library
 import dev.trishtzy.rssreader.data.Selection
+import dev.trishtzy.rssreader.data.hostOf
 import dev.trishtzy.rssreader.data.relativeTime
 import java.util.Locale
 
@@ -122,7 +128,7 @@ fun ArticleList(
         LazyColumn(Modifier.fillMaxSize().testTag("articles"), state) {
             if (listing.articles?.isEmpty() == true) item { empty() }
             items(articles, { it.id }) { article ->
-                ArticleRow(article, feeds[article.feedId], now) { vm.openArticle(article.id, articles.map { it.id }, listing.selection) }
+                ArticleRow(vm, article, feeds[article.feedId], now) { vm.openArticle(article.id, articles.map { it.id }, listing.selection) }
                 Hairline()
             }
             if (footer != null && articles.isNotEmpty() && !listing.more) item {
@@ -137,9 +143,82 @@ fun ArticleList(
     if (library.feeds.isEmpty()) list() else PullToRefreshBox(ui.refreshingShown, { vm.refresh() }, Modifier.fillMaxSize()) { list() }
 }
 
-/** One article as Today, Saved and search list it. */
+/**
+ * One article as Today, Saved and search list it. [onOpen] shows it in the reader.
+ * An article that is only a link has nothing to show there, so it gets a row that opens the link itself.
+ */
 @Composable
-fun ArticleRow(article: Article, feed: Feed?, now: Long, onClick: () -> Unit) = Column(
+fun ArticleRow(vm: AppViewModel, article: Article, feed: Feed?, now: Long, onOpen: () -> Unit) =
+    if (article.linkOnly) LinkRow(vm, article, feed, now, onOpen) else TextRow(article, feed, now, onOpen)
+
+@Composable
+private fun UnreadDot() = Box(
+    Modifier.size(8.dp).background(Palette.Accent, CircleShape).semantics { contentDescription = "Unread" },
+)
+
+/**
+ * A link with its site, where it is discussed, and the actions the reader would otherwise offer.
+ * Once saved with a copy of the page there is something to read, so that opens in the reader.
+ */
+@Composable
+private fun LinkRow(vm: AppViewModel, article: Article, feed: Feed?, now: Long, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val browse = { url: String -> if (!context.openInBrowser(url)) vm.showMessage("Couldn't open this link") }
+    val open = {
+        if (article.fullCopy) onOpen() else {
+            vm.setRead(listOf(article.id), true)
+            browse(article.link)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().clickable(onClickLabel = if (article.fullCopy) null else "open in browser", onClick = open)
+                .padding(start = 20.dp, top = 16.dp, end = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FeedIcon(feed?.title.orEmpty(), feed?.tint ?: 0)
+                Text(
+                    hostOf(article.link).uppercase(), Modifier.weight(1f), style = sans(12, 600, Palette.Muted, 1.3, 0.06),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (!article.read) UnreadDot()
+            }
+            Text(
+                article.title,
+                style = serif(20, if (article.read) 400 else 600, if (article.read) Palette.Muted else Palette.Ink, 1.28),
+            )
+            Text(
+                listOf(feed?.title.orEmpty(), relativeTime(article.publishedAt, now)).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = sans(13, color = Palette.Muted, line = 1.3), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // The 44dp buttons end 9dp from the edge, so their 22dp icons line up with the text above.
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 9.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            article.commentsUrl?.let { comments ->
+                Box(
+                    Modifier.heightIn(min = 44.dp).clickable(onClickLabel = "open in browser", role = Role.Button) { browse(comments) },
+                    contentAlignment = Alignment.CenterStart,
+                ) { Text("Comments", style = sans(14, 500, Palette.AccentText)) }
+            }
+            Spacer(Modifier.weight(1f).height(44.dp))
+            if (article.saved) IconAction(Icons.SavedFilled, "Remove from saved", tint = Palette.Accent) { vm.setSaved(article, false) }
+            else IconAction(Icons.Saved, "Save for later") { vm.setSaved(article, true) }
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                IconAction(Icons.More, "More options") { menu = true }
+                Menu(
+                    menu, { menu = false },
+                    (if (article.read) "Mark as unread" else "Mark as read") to { vm.setRead(listOf(article.id), !article.read) },
+                    "Share" to { context.share(article) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextRow(article: Article, feed: Feed?, now: Long, onClick: () -> Unit) = Column(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 18.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {
@@ -155,9 +234,7 @@ fun ArticleRow(article: Article, feed: Feed?, now: Long, onClick: () -> Unit) = 
             Text("·", Modifier.clearAndSetSemantics {}, style = meta)
             Text(relativeTime(article.publishedAt, now), style = meta, maxLines = 1)
         }
-        if (!article.read) Box(
-            Modifier.size(8.dp).background(Palette.Accent, CircleShape).semantics { contentDescription = "Unread" },
-        )
+        if (!article.read) UnreadDot()
     }
     Text(
         article.title,

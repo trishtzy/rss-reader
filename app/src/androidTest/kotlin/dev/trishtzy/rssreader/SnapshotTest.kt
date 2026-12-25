@@ -166,6 +166,21 @@ class SnapshotTest : ReaderTest() {
         return vm
     }
 
+    @Test fun aSavedLinkWithACopyOfItsPageOpensInTheReader() {
+        runBlocking {
+            val item = ParsedItem("canal", "The canal", link, "", "", "", null, linkOnly = true)
+            repository.subscribe(FeedCandidate("https://old.example/feed", ParsedFeed("Old Blog", "https://old.example", listOf(item))), "Tech")
+        }
+        launch()
+        waitForText("OLD.EXAMPLE")
+        compose.onNodeWithContentDescription("Save for later").performClick()
+        compose.waitUntil(10_000) { article.fullCopy }
+        // Now there is something to read, so the title no longer leaves the app.
+        compose.onNodeWithText("The canal").performClick()
+        waitForText("Full article saved on this device")
+        waitForText("Page one.")
+    }
+
     @Test fun theReaderShowsTheCopyAndTheArchiveLink() {
         subscribe()
         launch()

@@ -1,5 +1,6 @@
 package dev.trishtzy.rssreader
 
+import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -57,11 +59,59 @@ class TodayTest : ReaderTest() {
         compose.onNodeWithTag("chip_Design").assertTextEquals("Design", "3")
         compose.onNodeWithTag("chip_Culture").assertTextEquals("Culture", "2")
         compose.onNodeWithText("Why plain text keeps outliving every app").assertIsDisplayed()
-        // Signal Weekly has no excerpt, so its row is just the source line and the title.
+        // Signal Weekly sends only a link, so its row names the site the link leads to.
         scrollTo("Slow software, fast trains")
-        compose.onNodeWithText("Slow software, fast trains").assertTextEquals("Signal Weekly", "5h", "Slow software, fast trains")
+        compose.onNodeWithText("Slow software, fast trains")
+            .assertTextEquals("SIGNALWEEKLY.EXAMPLE", "Slow software, fast trains", "Signal Weekly · 5h")
         scrollTo("You're all caught up")
         compose.onNodeWithText("You're all caught up").assertIsDisplayed()
+    }
+
+    private fun linkOnly() = articles().first { it.title == LINK_ONLY }
+
+    @Test fun aLinkOnlyRowOpensItsLinkAndItsDiscussionInTheBrowser() {
+        launchWithFixtures()
+        scrollTo("Comments")
+        interceptActivities()
+        compose.onNodeWithText(LINK_ONLY).performClick()
+        compose.waitUntil(5000) { started.isNotEmpty() }
+        assertEquals(Intent.ACTION_VIEW, started.single().action)
+        assertEquals("https://signalweekly.example/slow-software", started.single().dataString)
+        // It counts as read, and the reader, which would have nothing to show, stays closed.
+        compose.waitUntil(5000) { linkOnly().read }
+        assertEquals(null, vm.ui.value.overlay)
+        waitForText("8 unread")
+
+        val comments = compose.onNodeWithText("Comments").assertIsDisplayed().fetchSemanticsNode()
+        with(compose.density) { assertTrue(comments.touchBoundsInRoot.height >= 44.dp.toPx()) }
+        compose.onNodeWithText("Comments").performClick()
+        compose.waitUntil(5000) { started.size == 2 }
+        assertEquals("https://signalweekly.example/item?id=4242", started.last().dataString)
+        // Only link-only rows have these.
+        assertEquals(1, compose.onAllNodes(hasContentDescription("More options")).fetchSemanticsNodes().size)
+    }
+
+    @Test fun aLinkOnlyRowSavesMarksUnreadAndShares() {
+        launchWithFixtures()
+        // The row's actions sit under its title, so bring those into view.
+        scrollTo("Comments")
+        compose.onNodeWithContentDescription("Save for later").performClick()
+        compose.waitUntil(5000) { linkOnly().saved }
+        compose.onNodeWithContentDescription("Remove from saved").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { !linkOnly().saved }
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Mark as read").performClick()
+        compose.waitUntil(5000) { linkOnly().read }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Mark as unread").performClick()
+        compose.waitUntil(5000) { !linkOnly().read }
+
+        interceptActivities()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Share").performClick()
+        compose.waitUntil(5000) { started.isNotEmpty() }
+        assertEquals(Intent.ACTION_CHOOSER, started.single().action)
     }
 
     @Test fun chipsFilterTheListAndOnlyListFoldersWithFeeds() {
@@ -260,5 +310,9 @@ class TodayTest : ReaderTest() {
             runCatching { compose.onNodeWithTag("articles").performScrollToNode(hasText("You're all caught up")) }.isSuccess
         }
         compose.onNodeWithText("Seeded 1-149").assertIsDisplayed()
+    }
+
+    private companion object {
+        const val LINK_ONLY = "Slow software, fast trains"
     }
 }

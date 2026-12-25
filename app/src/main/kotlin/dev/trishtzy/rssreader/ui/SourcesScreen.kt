@@ -248,7 +248,7 @@ internal fun InsecureDialog(host: String, refused: Boolean, onDismiss: () -> Uni
 
 /** A dropdown of plain actions. Null entries are left out. */
 @Composable
-private fun Menu(open: Boolean, close: () -> Unit, vararg actions: Pair<String, () -> Unit>?) =
+internal fun Menu(open: Boolean, close: () -> Unit, vararg actions: Pair<String, () -> Unit>?) =
     DropdownMenu(open, close, containerColor = Palette.White) {
         actions.filterNotNull().forEach { (label, action) ->
             DropdownMenuItem({ Text(label, style = sans(16)) }, { close(); action() })

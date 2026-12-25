@@ -37,7 +37,6 @@ private const val APACHE = "Apache License 2.0"
 /** The fonts, then every library on the release classpath, grouped by licence. */
 val licences = listOf(
     Licence("Inter", OFL, "Inter-OFL.txt"),
-    Licence("Newsreader", OFL, "Newsreader-OFL.txt"),
     Licence("jsoup", MIT, "jsoup-MIT.txt"),
 ) + listOf(
     "Accompanist", "AndroidX", "Coil", "Compose Multiplatform", "Guava ListenableFuture", "JetBrains Annotations", "JSpecify",

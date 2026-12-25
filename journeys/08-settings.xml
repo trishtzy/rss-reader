@@ -44,7 +44,7 @@
     <action>Scroll down to the "ABOUT" group and verify that the "Version" row shows the versionName set in app/build.gradle.kts</action>
     <action>Tap "Open source licences"</action>
     <action>Verify that a page titled "Open source licences" is shown</action>
-    <action>Verify that "Inter" and "Newsreader" are listed under "SIL OPEN FONT LICENSE 1.1"</action>
+    <action>Verify that "Inter" is listed under "SIL OPEN FONT LICENSE 1.1"</action>
     <action>Verify that "jsoup" is listed under "MIT LICENSE"</action>
     <action>Scroll down until "OkHttp" is visible</action>
     <action>Verify that "AndroidX", "Coil", "Kotlin coroutines" and "OkHttp" are listed under "APACHE LICENSE 2.0"</action>

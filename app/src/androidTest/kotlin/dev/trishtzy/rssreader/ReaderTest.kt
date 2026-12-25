@@ -1,12 +1,15 @@
 package dev.trishtzy.rssreader
 
+import android.app.Instrumentation
 import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.trishtzy.rssreader.data.Article
 import dev.trishtzy.rssreader.data.Repository
 import dev.trishtzy.rssreader.data.Selection
@@ -28,6 +31,10 @@ abstract class ReaderTest {
     protected val app: ReaderApp = ApplicationProvider.getApplicationContext()
     protected lateinit var repository: Repository
     protected var scenario: ActivityScenario<MainActivity>? = null
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private var monitor: Instrumentation.ActivityMonitor? = null
+    /** What [interceptActivities] has recorded. */
+    protected val started = mutableListOf<Intent>()
 
     @Before fun reset() {
         fixture("normal")
@@ -38,9 +45,21 @@ abstract class ReaderTest {
     }
 
     @After fun finish() {
+        monitor?.let(instrumentation::removeMonitor)
         scenario?.close()
         app.repository = null
         fixture("normal")
+    }
+
+    /** Records activities the app starts without letting them cover the app, or fails them with [failure]. */
+    protected fun interceptActivities(failure: RuntimeException? = null) {
+        monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult {
+                failure?.let { throw it }
+                started += intent
+                return Instrumentation.ActivityResult(0, null)
+            }
+        }.also(instrumentation::addMonitor)
     }
 
     protected fun launch() {

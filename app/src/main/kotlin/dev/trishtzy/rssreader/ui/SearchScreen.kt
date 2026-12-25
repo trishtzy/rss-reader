@@ -113,7 +113,7 @@ fun SearchScreen(vm: AppViewModel) {
                         Hairline()
                     }
                     items(results) { article ->
-                        ArticleRow(article, feeds[article.feedId], now) { vm.openArticle(article.id, results.map { it.id }) }
+                        ArticleRow(vm, article, feeds[article.feedId], now) { vm.openArticle(article.id, results.map { it.id }) }
                         Hairline()
                     }
                 }

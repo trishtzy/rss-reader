@@ -21,7 +21,7 @@ sealed interface Selection {
 }
 
 /** Everything the app keeps, in one SQLite file. Every call blocks, so use it off the main thread. */
-class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(context, name, null, 3) {
+class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(context, name, null, 4) {
     init {
         // Lists stay readable while a refresh is writing.
         setWriteAheadLoggingEnabled(true)
@@ -45,7 +45,7 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
                 guid TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL, author TEXT NOT NULL,
                 excerpt TEXT NOT NULL, html TEXT NOT NULL, published_at INTEGER NOT NULL,
                 read INTEGER NOT NULL DEFAULT 0, saved INTEGER NOT NULL DEFAULT 0,
-                page_html TEXT, archive_url TEXT,
+                page_html TEXT, archive_url TEXT, link_only INTEGER NOT NULL DEFAULT 0, comments_url TEXT,
                 UNIQUE (feed_id, guid))""",
         )
         db.execSQL("CREATE INDEX articles_by_date ON articles (published_at DESC)")
@@ -62,6 +62,13 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
             db.execSQL("ALTER TABLE articles ADD COLUMN archive_url TEXT")
         }
         if (oldVersion < 3) addIndexes(db)
+        if (oldVersion < 4) {
+            // An article with a link and nothing to read is listed differently, with its discussion when the feed names one.
+            db.execSQL("ALTER TABLE articles ADD COLUMN link_only INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE articles ADD COLUMN comments_url TEXT")
+            // Only parsing a feed again fills these in, and a feed that answers "not modified" is not parsed.
+            db.execSQL("UPDATE feeds SET etag = NULL, last_modified = NULL")
+        }
     }
 
     // Lists and counts are read a page at a time, so each needs an index that answers it without a full scan.
@@ -157,7 +164,7 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
 
     private fun Cursor.article() = Article(
         getLong(0), getLong(1), getString(2), getString(3), getString(4), getString(5), getLong(6),
-        getInt(7) == 1, getInt(8) == 1, getInt(9) == 1, getString(10),
+        getInt(7) == 1, getInt(8) == 1, getInt(9) == 1, getString(10), getInt(11) == 1, getString(12),
     )
 
     /** What the reader shows: the copy of the article's own page when one is stored, else what the feed sent. */
@@ -245,6 +252,7 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
             val values = ContentValues().apply {
                 put("title", item.title); put("link", item.link); put("author", item.author)
                 put("excerpt", item.excerpt); put("html", item.html)
+                put("link_only", if (item.linkOnly) 1 else 0); put("comments_url", item.commentsUrl)
             }
             val known = update("articles", values, "feed_id = ? AND guid = ? AND saved = 0", arrayOf("$feedId", item.guid))
             // A saved article is not updated, and the insert below leaves it alone.
@@ -308,6 +316,6 @@ class Store(context: Context, name: String? = "reader.db") : SQLiteOpenHelper(co
         const val KEEP_PER_FEED = 200
         const val CHUNK = 500
         const val SCAN_PAGE = 2000
-        const val ARTICLE = "id, feed_id, title, link, author, excerpt, published_at, read, saved, page_html IS NOT NULL, archive_url"
+        const val ARTICLE = "id, feed_id, title, link, author, excerpt, published_at, read, saved, page_html IS NOT NULL, archive_url, link_only, comments_url"
     }
 }

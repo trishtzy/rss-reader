@@ -141,3 +141,39 @@ object ArticleBody {
         }
     }
 }
+
+internal val Block.spans: List<Span>
+    get() = when (this) {
+        is Block.Paragraph -> spans
+        is Block.Heading -> spans
+        is Block.Quote -> spans
+        is Block.ListItem -> spans
+        else -> emptyList()
+    }
+
+internal fun List<Block>.text() = flatMap { it.spans }.joinToString("") { it.text }.trim()
+
+/** A leading heading that repeats the title is dropped. */
+fun List<Block>.withoutTitle(title: String): List<Block> {
+    val first = firstOrNull()
+    val repeatsTitle = first is Block.Heading && listOf(first).text().equals(title.trim(), ignoreCase = true)
+    return if (repeatsTitle) drop(1) else this
+}
+
+/** Words, a picture or code. Links alone are not content. */
+fun List<Block>.hasContent() = any { block ->
+    block is Block.Image || block is Block.Code || block.spans.any { it.link == null && it.text.any(Char::isLetterOrDigit) }
+}
+
+/**
+ * What the reader draws for a parsed body, without a leading heading that repeats the title.
+ * Link-only feeds, whose body is empty or nothing but links, give the excerpt instead, or nothing at all.
+ */
+fun readerBlocks(parsed: List<Block>, title: String, excerpt: String): List<Block> {
+    val body = parsed.withoutTitle(title)
+    return when {
+        body.hasContent() -> body
+        excerpt.isNotBlank() && excerpt.trim() != body.text() -> listOf(Block.Paragraph(listOf(Span(excerpt.trim()))))
+        else -> emptyList()
+    }
+}

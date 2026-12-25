@@ -70,6 +70,22 @@ class FeedParserTest {
         assertEquals("", rssItem("<description><![CDATA[<a href='/a'><img src='/a.png'></a>]]></description>").excerpt)
     }
 
+    @Test fun marksAnItemWithNothingToReadAsLinkOnly() {
+        val discussion = "https://news.example/item?id=1"
+        val hackerNews = rssItem("<comments>$discussion</comments><description><![CDATA[<a href=\"$discussion\">Comments</a>]]></description>")
+        assertTrue(hackerNews.linkOnly)
+        assertEquals(discussion, hackerNews.commentsUrl)
+        assertTrue(rssItem("").linkOnly)
+        assertEquals(null, rssItem("").commentsUrl)
+        // Most blogs name a comments page for every post. Having one does not make a post link-only.
+        val blog = rssItem("<comments>https://story.example/a#comments</comments><description>Words to read.</description>")
+        assertFalse(blog.linkOnly)
+        assertEquals("https://story.example/a#comments", blog.commentsUrl)
+        assertFalse(rssItem("<description><![CDATA[<a href='/a'><img src='/a.png'></a>]]></description>").linkOnly)
+        // A discussion at the article's own address is not offered a second time.
+        assertEquals(null, rssItem("<comments>http://story.example/a/</comments>").commentsUrl)
+    }
+
     @Test fun addsTheCommentsElementAsALinkOnce() {
         val link = "<p><a href=\"https://news.example/item?id=1\">Comments</a></p>"
         val bare = rssItem("<comments>https://news.example/item?id=1</comments>")

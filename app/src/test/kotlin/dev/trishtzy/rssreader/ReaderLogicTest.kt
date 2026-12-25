@@ -6,7 +6,7 @@ import dev.trishtzy.rssreader.data.Span
 import dev.trishtzy.rssreader.ui.byline
 import dev.trishtzy.rssreader.ui.isWebLink
 import dev.trishtzy.rssreader.ui.readMinutes
-import dev.trishtzy.rssreader.ui.readerBlocks
+import dev.trishtzy.rssreader.data.readerBlocks
 import dev.trishtzy.rssreader.ui.readerLinks
 import dev.trishtzy.rssreader.data.nextInQueue
 import org.junit.Assert.assertEquals

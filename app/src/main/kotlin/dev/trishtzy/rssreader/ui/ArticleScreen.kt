@@ -62,6 +62,7 @@ import dev.trishtzy.rssreader.data.ArticleBody
 import dev.trishtzy.rssreader.data.Block
 import dev.trishtzy.rssreader.data.Feed
 import dev.trishtzy.rssreader.data.Span
+import dev.trishtzy.rssreader.data.readerBlocks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -217,7 +218,7 @@ private fun TextSizeMenu(preferences: ReaderPreferences, current: TextSize) = Bo
     }
 }
 
-private fun Context.share(article: Article) {
+internal fun Context.share(article: Article) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
         .putExtra(Intent.EXTRA_SUBJECT, article.title)
         .putExtra(Intent.EXTRA_TEXT, listOf(article.title, article.link).filter { it.isNotEmpty() }.joinToString("\n"))
@@ -225,7 +226,7 @@ private fun Context.share(article: Article) {
 }
 
 /** Opens only web links. Returns false when the link is something else or no app can show it. */
-private fun Context.openInBrowser(url: String): Boolean = isWebLink(url) && try {
+internal fun Context.openInBrowser(url: String): Boolean = isWebLink(url) && try {
     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     true
 } catch (_: ActivityNotFoundException) {

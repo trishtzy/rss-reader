@@ -1,20 +1,26 @@
 <journey name="Link-only article">
-  <description>The app is open on Today with the fixture feeds already imported (feeds.opml from the fixture server) and the fixture server in the "normal" scenario. Nothing has been read or saved. Signal Weekly is a link-only feed in the style of Hacker News: the description of "Slow software, fast trains" is nothing but a "Comments" link.</description>
+  <description>The app is open on Today with the fixture feeds already imported (feeds.opml from the fixture server) and the fixture server in the "normal" scenario. Nothing has been read or saved. Signal Weekly is a link-only feed in the style of Hacker News: the description of "Slow software, fast trains" is nothing but a "Comments" link, so its row opens the link itself and offers the discussion.</description>
   <actions>
-    <action>Scroll down to the article "Slow software, fast trains" from "Signal Weekly"</action>
-    <action>Verify that this row shows no excerpt under its title</action>
-    <action>Verify that the word "Comments" does not appear anywhere in the list</action>
-    <action>Tap the article titled "Slow software, fast trains"</action>
-    <action>Verify that "Signal Weekly" is shown above the title</action>
-    <action>Verify that the text "This feed only includes a link to the article." is shown</action>
-    <action>Verify that a dark "Open in browser" button is shown under that text</action>
-    <action>Verify that a "Comments" text link is shown under the "Open in browser" button</action>
-    <action>Verify that "Comments" appears only once on the screen</action>
+    <action>Scroll down to the article "Slow software, fast trains"</action>
+    <action>Verify that "SIGNALWEEKLY.EXAMPLE" is shown in capitals above the title, with an orange unread dot at the end of that line</action>
+    <action>Verify that "Signal Weekly · 5h" is shown under the title, and no excerpt</action>
+    <action>Verify that under it the row has an orange "Comments" link on the left, and a bookmark button and a "More options" button on the right</action>
+    <action>Verify that no other row in the list has a "Comments" link, a bookmark button or a "More options" button</action>
     <action>Tap "Comments"</action>
     <action>Verify that a browser opens with the address "signalweekly.example/item?id=4242"</action>
     <action>Press the system Back button</action>
-    <action>Verify that the reader shows "Slow software, fast trains" again</action>
-    <action>Tap "Open in browser"</action>
+    <action>Verify that Today is shown, and the row still has its unread dot</action>
+    <action>Tap the title "Slow software, fast trains"</action>
     <action>Verify that a browser opens with the address "signalweekly.example/slow-software"</action>
+    <action>Press the system Back button</action>
+    <action>Verify that Today is shown, not the reader, and that the row's title is now grey with no unread dot</action>
+    <action>Tap the bookmark button on the row</action>
+    <action>Verify that the bookmark is filled in orange</action>
+    <action>Open the Saved tab</action>
+    <action>Verify that "Slow software, fast trains" is listed with the same kind of row</action>
+    <action>Open the Today tab, scroll to the row and tap "More options"</action>
+    <action>Verify that a menu offers "Mark as unread" and "Share"</action>
+    <action>Tap "Mark as unread"</action>
+    <action>Verify that the row's title is dark again and the unread dot is back</action>
   </actions>
 </journey>

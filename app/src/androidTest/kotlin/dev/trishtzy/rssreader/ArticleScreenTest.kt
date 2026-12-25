@@ -1,6 +1,5 @@
 package dev.trishtzy.rssreader
 
-import android.app.Instrumentation
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
@@ -22,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import coil3.SingletonImageLoader
 import dev.trishtzy.rssreader.data.Article
 import dev.trishtzy.rssreader.data.FeedCandidate
@@ -36,7 +34,6 @@ import dev.trishtzy.rssreader.data.Store
 import dev.trishtzy.rssreader.data.UrlConnectionHttp
 import dev.trishtzy.rssreader.data.longDate
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,14 +41,6 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ArticleScreenTest : ReaderTest() {
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private var monitor: Instrumentation.ActivityMonitor? = null
-    private val started = mutableListOf<Intent>()
-
-    @After fun removeMonitor() {
-        monitor?.let(instrumentation::removeMonitor)
-    }
-
     private fun article(title: String): Article = articles().first { it.title == title }
 
     /** Opens an article as a list would, with the given titles as the queue. */
@@ -71,17 +60,6 @@ class ArticleScreenTest : ReaderTest() {
         waitUntil { compose.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty() }
     private fun gone(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isEmpty()
 
-    /** Records activities the app starts without letting them cover the app, or fails them with [failure]. */
-    private fun interceptActivities(failure: RuntimeException? = null) {
-        monitor = object : Instrumentation.ActivityMonitor() {
-            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult {
-                failure?.let { throw it }
-                started += intent
-                return Instrumentation.ActivityResult(0, null)
-            }
-        }.also(instrumentation::addMonitor)
-    }
-
     private fun progress(): Float = compose.onNodeWithTag("reading_progress").fetchSemanticsNode()
         .config[SemanticsProperties.ProgressBarRangeInfo].current
 
@@ -90,10 +68,19 @@ class ArticleScreenTest : ReaderTest() {
         waitUntil { progress() == 1f }
     }
 
-    private fun fontSize(text: String) = mutableListOf<TextLayoutResult>().also { results ->
+    private fun style(text: String) = mutableListOf<TextLayoutResult>().also { results ->
         compose.onNodeWithText(text, substring = true).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action!!(results)
-    }.first().layoutInput.style.fontSize
+    }.first().layoutInput.style
+
+    private fun fontSize(text: String) = style(text).fontSize
+
+    @Test fun theReaderIsSetInOneTypeface() {
+        start(PLAIN_TEXT)
+        waitForText("Every few years")
+        val families = listOf(PLAIN_TEXT, "Every few years", "Low Tech Notes", "1 min read").map { style(it).fontFamily }
+        assertEquals("Title, body, feed name and byline: $families", 1, families.toSet().size)
+    }
 
     @Test fun showsTheArticleAndMarksItRead() {
         start(PLAIN_TEXT)

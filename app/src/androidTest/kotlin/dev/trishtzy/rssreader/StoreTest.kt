@@ -31,6 +31,16 @@ class StoreTest : ReaderTest() {
         app.deleteDatabase(NAMED)
     }
 
+    @Test fun keepsWhetherAnArticleIsOnlyALinkAndWhereItIsDiscussed() {
+        val id = subscribe()
+        val link = item("link", now).copy(linkOnly = true, commentsUrl = "https://example.com/discuss/link")
+        store.saveArticles(id, feed(listOf(link, item("words", now - 1))), null, null, now)
+        assertEquals(listOf(true to "https://example.com/discuss/link", false to null), store.articles().map { it.linkOnly to it.commentsUrl })
+        // The feed may later send words for it.
+        store.saveArticles(id, feed(listOf(item("link", now))), null, null, now)
+        assertEquals(false to null, store.articles().first().let { it.linkOnly to it.commentsUrl })
+    }
+
     @Test fun renamingAFolderKeepsItsPlaceAndItsFeeds() {
         val id = subscribe()
         store.addFeed("https://example.com/other.xml", "https://example.com", "Other", "Design")
@@ -158,19 +168,28 @@ class StoreTest : ReaderTest() {
             )
             db.execSQL("INSERT INTO folders VALUES ('Tech', 1)")
             db.execSQL("INSERT INTO feeds (id, url, site_url, title, folder, tint) VALUES (1, 'https://example.com/feed.xml', '', 'Example', 'Tech', 0)")
+            db.execSQL("UPDATE feeds SET etag = 'tag', last_modified = 'Wed, 16 Dec 2026 08:30:00 GMT'")
+            db.execSQL("INSERT INTO articles (feed_id, guid, title, link, author, excerpt, html, published_at) VALUES (1, 'b', 'b', 'https://example.com/b', '', '', '', 4)")
             db.execSQL("INSERT INTO articles (feed_id, guid, title, link, author, excerpt, html, published_at, saved) VALUES (1, 'a', 'a', '', '', '', '<p>a</p>', 5, 1)")
             db.version = 1
         }
         val upgraded = Store(app, NAMED)
         try {
             assertEquals(listOf("Example"), upgraded.feeds().map { it.title })
-            assertEquals(listOf("a"), upgraded.articles().map { it.title })
+            assertEquals(listOf("a", "b"), upgraded.articles().map { it.title })
+            // Nothing is known yet about which articles are only links, so the feed is asked for everything again.
+            assertEquals(listOf(false to null, false to null), upgraded.articles().map { it.linkOnly to it.commentsUrl })
+            assertEquals(listOf(null to null), upgraded.feedStates().map { it.etag to it.lastModified })
+            val link = ParsedItem("b", "b", "https://example.com/b", "", "", "", 4, linkOnly = true, commentsUrl = "https://example.com/discuss/b")
+            assertTrue(upgraded.saveArticles(1, feed(listOf(link)), null, null, now))
+            assertEquals(true to "https://example.com/discuss/b", upgraded.articles().last().let { it.linkOnly to it.commentsUrl })
+            upgraded.setRead(listOf(upgraded.articles().last().id), true)
             val indexes = upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE type = 'index'", null)
                 .use { found -> buildList { while (found.moveToNext()) add(found.getString(0)) } }
             assertTrue(indexes.containsAll(listOf("articles_by_feed", "articles_unread", "articles_saved")))
             assertEquals(mapOf(1L to 1), upgraded.unread())
-            upgraded.setFullCopy(upgraded.articles().single().id, "<p>The whole page</p>")
-            upgraded.setArchiveUrl(upgraded.articles().single().id, "https://web.archive.org/web/2026/a")
+            upgraded.setFullCopy(upgraded.articles().first().id, "<p>The whole page</p>")
+            upgraded.setArchiveUrl(upgraded.articles().first().id, "https://web.archive.org/web/2026/a")
             upgraded.removeFeed(1)
             val kept = upgraded.kept().single()
             assertEquals(listOf("a", "https://web.archive.org/web/2026/a"), listOf(kept.title, kept.archiveUrl))
